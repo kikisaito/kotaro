@@ -114,150 +114,71 @@ La BD es la primera línea de defensa: la propiedad de cada recurso, el estado d
 
 ### 1.1 Levantar PostgreSQL en Docker
 
-En el `docker-compose.yml` raíz:
+En el [`docker-compose.yml`](docker-compose.yml) raíz, servicio `db`:
 
 - Imagen `postgres:16-alpine`.
-- Credenciales tomadas de `.env` (nunca escritas en el compose).
-- **Sin publicar el puerto**, o publicarlo solo en `127.0.0.1:5432` mientras desarrollas. La API la alcanza por la red interna de Docker.
+- Credenciales tomadas de `.env` (nunca escritas en el compose). El contenedor recibe **solo** las variables de la BD, no todo el `.env`.
+- **Sin publicar el puerto**: la BD vive en la red interna `backend` (`internal: true`). Además, el 5432 del host suele estar ocupado por un PostgreSQL local.
+- Autenticación `scram-sha-256` también para conexiones locales (sin `trust`).
 - Volumen nombrado para los datos y `healthcheck` con `pg_isready`.
 
-`.env.example`:
+[`.env.example`](.env.example) separa tres identidades:
 
 ```env
 POSTGRES_DB=kotaro
-POSTGRES_USER=kotaro_owner          # dueño del esquema, solo para migraciones
-POSTGRES_PASSWORD=cambia_esto
-APP_DB_USER=kotaro_app              # usuario con el que corre la API
-APP_DB_PASSWORD=cambia_esto_tambien
-JWT_SECRET=genera_con_secrets_token_urlsafe_64
-JWT_ACCESS_MINUTES=15
-JWT_REFRESH_DAYS=7
-CORS_ORIGINS=https://localhost:8443
+POSTGRES_USER=postgres_admin        # superusuario de arranque: solo corre 01_init.sql
+POSTGRES_PASSWORD=...
+OWNER_DB_PASSWORD=...               # kotaro_owner: migraciones y seed
+APP_DB_PASSWORD=...                 # kotaro_app: la API
+SEED_ALICE_PASSWORD=...             # usuarios de prueba del seed (>= 12 caracteres)
+SEED_BOB_PASSWORD=...
+SEED_ADMIN_PASSWORD=...
+JWT_SECRET=...
 ```
 
-Genera los secretos con `python -c "import secrets; print(secrets.token_urlsafe(64))"`.
+Genera los secretos con `python -c "import secrets; print(secrets.token_urlsafe(64))"`. Las contraseñas de la BD deben tener al menos 16 caracteres; si no, `01_init.sql` se niega a correr.
 
-✅ **Hecho cuando**: `docker compose up db` levanta y `docker compose exec db psql -U kotaro_owner -d kotaro -c "select 1"` responde.
+✅ **Hecho cuando**: `docker compose up -d --wait db` levanta sano y `docker compose exec -e PGPASSWORD=... db psql -h 127.0.0.1 -U kotaro_owner -d kotaro -c "select 1"` responde.
 
 ### 1.2 Diseñar el esquema
 
-Diagrama entidad-relación (va en `docs/`):
+La fuente de verdad es [`hardened/db/01_init.sql`](hardened/db/01_init.sql); el diagrama entidad-relación, las decisiones de diseño y el contraste con el inventario están en [`docs/esquema.md`](docs/esquema.md).
 
-```
-users 1 ──── * books
-users 1 ──── * refresh_tokens
-users 1 ──── * security_events (opcional, user_id puede ser NULL)
-```
+Resumen:
 
-Esquema de referencia. Lo vas a implementar como migración de Alembic en el paso 2.3, pero así se ve en SQL:
-
-```sql
-CREATE EXTENSION IF NOT EXISTS citext;
--- gen_random_uuid() es nativo desde PostgreSQL 13: no hace falta pgcrypto.
-
-CREATE TYPE user_role AS ENUM ('user', 'admin');
-
-CREATE TABLE users (
-    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    username            CITEXT NOT NULL UNIQUE
-                        CHECK (username ~ '^[a-zA-Z0-9_]{3,32}$'),
-    email               CITEXT NOT NULL UNIQUE CHECK (length(email) <= 254),
-    password_hash       TEXT NOT NULL,                 -- argon2id, nunca texto plano
-    role                user_role NOT NULL DEFAULT 'user',
-    failed_login_count  INTEGER NOT NULL DEFAULT 0,
-    locked_until        TIMESTAMPTZ,
-    created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE TABLE books (
-    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    owner_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    title       VARCHAR(200) NOT NULL,
-    secret      VARCHAR(2000) NOT NULL,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (owner_id, title)            -- el título es único por dueño, no global
-);
-CREATE INDEX idx_books_owner ON books(owner_id);
-
-CREATE TABLE refresh_tokens (
-    id           UUID PRIMARY KEY,                 -- = jti del token
-    user_id      UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    family_id    UUID NOT NULL,                    -- cadena de rotación
-    token_hash   TEXT NOT NULL,                    -- SHA-256 del token, nunca el token
-    expires_at   TIMESTAMPTZ NOT NULL,
-    used_at      TIMESTAMPTZ,                      -- se marca al rotar
-    revoked_at   TIMESTAMPTZ,
-    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
-    ip           INET,
-    user_agent   VARCHAR(256)
-);
-CREATE INDEX idx_rt_user ON refresh_tokens(user_id);
-CREATE INDEX idx_rt_family ON refresh_tokens(family_id);
-
--- Opcional: además del log a stdout, deja evidencia consultable para el reporte
-CREATE TABLE security_events (
-    id          BIGSERIAL PRIMARY KEY,
-    event_type  VARCHAR(50) NOT NULL,   -- login_failed, access_denied, token_reuse...
-    user_id     UUID REFERENCES users(id) ON DELETE SET NULL,
-    ip          INET,
-    path        VARCHAR(256),
-    detail      JSONB,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX idx_se_type_time ON security_events(event_type, created_at);
-```
-
-Decisiones de diseño que justificas en el reporte:
-
-- **UUID en lugar de IDs secuenciales**: dificulta adivinar recursos. No sustituye la verificación de propiedad, solo la complementa.
-- **`owner_id` obligatorio en `books`**: toda consulta de libros filtra por dueño. Es la base del control de BOLA (API1).
-- **`CHECK` y longitudes máximas**: si la validación de la app falla, la BD sigue rechazando datos inválidos (defensa en profundidad).
-- **Refresh tokens con hash y `family_id`**: permiten rotación, revocación y **detección de reuso**. Si alguien usa un token ya rotado, se revoca toda la familia.
-- **`failed_login_count` y `locked_until`**: soportan el bloqueo progresivo del login.
+- Todo vive en el esquema **`kotaro`**; `citext` va en el esquema `extensions` y `public` queda cerrado.
+- Tablas `users`, `books`, `refresh_tokens` y `security_events`, con UUID, `CHECK`s, longitudes máximas y `citext` en `username` y `email`.
+- **Row-Level Security** en `books`: la BD solo devuelve los libros del usuario fijado en `app.user_id`.
+- Triggers de integridad: `owner_id` inmutable, transiciones de un solo sentido en los tokens, revocación de sesiones al cambiar contraseña o rol, protección del último admin y bitácora de solo inserción.
+- Funciones atómicas para el login (`register_login_failure`, `register_login_success`) y la rotación de tokens (`rotate_refresh_token`), sin condiciones de carrera.
 
 ✅ **Hecho cuando**: el diagrama y el esquema están en `docs/` y los revisaste contra el inventario de endpoints.
 
 ### 1.3 Roles y privilegios mínimos
 
-Archivo `hardened/db/01_roles.sh`, montado en `/docker-entrypoint-initdb.d/`. Es un `.sh` y no un `.sql` porque los `.sql` de esa carpeta no reciben variables de `psql` (`:'app_password'` quedaría vacío). El servicio `db` necesita `APP_DB_USER` y `APP_DB_PASSWORD` en su `environment`.
+También en `01_init.sql`, que se monta en `/docker-entrypoint-initdb.d/` y lee las contraseñas con `\getenv` (psql 15 o superior):
 
-```bash
-#!/bin/bash
-set -euo pipefail
-# La API se conecta con un usuario que solo puede leer y escribir datos,
-# no crear tablas, ni borrar el esquema, ni ser superusuario.
-psql -v ON_ERROR_STOP=1 \
-     -v app_user="$APP_DB_USER" -v app_password="$APP_DB_PASSWORD" \
-     --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'SQL'
-CREATE ROLE :"app_user" LOGIN PASSWORD :'app_password'
-    NOSUPERUSER NOCREATEDB NOCREATEROLE;
-REVOKE ALL ON SCHEMA public FROM PUBLIC;
-GRANT USAGE ON SCHEMA public TO :"app_user";
--- Las tablas aún no existen: las crean las migraciones como el owner.
--- Estos privilegios por defecto aplican a lo que cree ese rol después.
-ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public
-    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO :"app_user";
-ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public
-    GRANT USAGE ON SEQUENCES TO :"app_user";
-SQL
-```
+| Rol | Para qué | Puede |
+|---|---|---|
+| `postgres_admin` | Arranque de la imagen | Superusuario; solo corre el script la primera vez |
+| `kotaro_owner` | Migraciones y seed | Dueño del esquema; **no** es superusuario |
+| `kotaro_app` | La API | Solo DML columna por columna; sin DDL, sin escribir `role`, sin leer la bitácora |
+| `kotaro_auditor` | Reportes | Solo lee `security_events` (grupo sin login) |
 
-- Las **migraciones** corren con `kotaro_owner`.
-- La **API** corre con `kotaro_app`.
 - Si alguien logra una inyección, no puede ejecutar `DROP TABLE` ni crear funciones.
+- Los permisos son explícitos tabla por tabla: una tabla nueva no queda expuesta a la API hasta que alguien la otorgue a propósito.
 - Los scripts de `docker-entrypoint-initdb.d` solo corren con el volumen vacío. Si cambias el script, haz `docker compose down -v`.
-- Tras la primera migración, quita la escritura de la app sobre la tabla de Alembic: `REVOKE INSERT, UPDATE, DELETE ON alembic_version FROM kotaro_app;` (puedes ponerlo en la misma migración).
-- **Limitación a documentar**: en la imagen oficial, `POSTGRES_USER` es superusuario. `kotaro_owner` es más que "dueño del esquema"; por eso nunca lo usa la API y sus credenciales solo las tiene el servicio `migrate`.
 
 ✅ **Hecho cuando**: conectado como `kotaro_app`, `CREATE TABLE x(id int);` falla con permiso denegado.
 
 ### 1.4 Datos semilla
 
-Script `hardened/app/seed.py` (no un endpoint como `/createdb`, que en VAmPI es parte del problema):
+Script [`hardened/app/seed.py`](hardened/app/seed.py) (no un endpoint como `/createdb`, que en VAmPI es parte del problema). Se corre con `docker compose run --rm seed`:
 
-- `alice` (user), `bob` (user), `admin` (admin), con contraseñas leídas de variables de entorno.
-- Dos libros por usuario, con secretos distintos, para probar BOLA (Alice no debe ver los de Bob).
+- Se conecta como `kotaro_owner`, porque `kotaro_app` no puede escribir `role` y por tanto no podría crear al admin.
+- `alice` (user), `bob` (user) y `admin` (admin), con contraseñas leídas de `SEED_*_PASSWORD`.
+- Dos libros por usuario (`libro-<usuario>-<n>`), con secretos distintos, para probar BOLA.
+- Es idempotente y corre en una sola transacción. Nunca imprime contraseñas ni hashes.
 
 ✅ **Hecho cuando**: tras correr el seed, hay 3 usuarios y 6 libros, y las contraseñas en la tabla empiezan con `$argon2id$`.
 
@@ -321,16 +242,18 @@ hardened/app/
 ### Paso 2.2: Conexión a la BD y modelos
 
 1. `db.py`: engine con la URL de `kotaro_app`, `pool_pre_ping=True` y una sesión por petición (se cierra en `teardown_appcontext`).
-2. `models.py`: los modelos de SQLAlchemy reflejan exactamente el esquema de la Fase 1.2.
-3. **Regla de oro**: cero SQL construido con f-strings o concatenación. Todo pasa por el ORM o por `text()` con parámetros.
+2. `models.py`: los modelos de SQLAlchemy reflejan exactamente `01_init.sql`, con `schema="kotaro"` en cada tabla.
+3. **Contrato con la BD** (ver `docs/esquema.md`): en cada transacción que toque `books`, ejecuta `SELECT set_config('app.user_id', :uid, true)` antes de cualquier consulta, y usa las funciones `register_login_*` y `rotate_refresh_token` en lugar de escribir esas columnas a mano.
+4. **Regla de oro**: cero SQL construido con f-strings o concatenación. Todo pasa por el ORM o por `text()` con parámetros.
 
 ✅ **Hecho cuando**: desde un shell de Flask puedes consultar los usuarios del seed.
 
 ### Paso 2.3: Migraciones con Alembic
 
-1. `alembic init migrations` y configura la URL con `kotaro_owner`.
-2. Primera migración: el esquema completo de la Fase 1.2.
+1. `alembic init migrations` y configura la URL con `kotaro_owner` y `version_table_schema="kotaro"`.
+2. **Primera migración vacía (baseline)**: el esquema inicial ya lo crea `01_init.sql`, así que la revisión `0001_baseline` no hace nada y solo marca el punto de partida. Las migraciones posteriores sí cambian el esquema, y cada tabla nueva lleva sus `GRANT` explícitos a `kotaro_app` (no hay privilegios por defecto para DML).
 3. En Docker, un servicio `migrate` corre `alembic upgrade head` antes de que arranque la API (`depends_on` con `condition: service_completed_successfully`).
+4. `kotaro_app` no tiene permisos sobre `alembic_version`: la crea `kotaro_owner` y no se otorga a nadie.
 
 ✅ **Hecho cuando**: `docker compose down -v && docker compose up` crea la BD desde cero sin pasos manuales.
 
@@ -584,6 +507,6 @@ Recuerda que los escáneres casi no detectan BOLA. Por eso Newman es la métrica
 - [ ] API4: rate limiting en Nginx y en la app, bloqueo progresivo, límite de body y paginación
 - [ ] API8: cabeceras, CORS con lista blanca, errores genéricos, TLS, sin versiones expuestas
 - [ ] API9: inventario documentado, endpoints de debug y `/createdb` eliminados
-- [ ] BD: usuario de la app con privilegios mínimos, `CHECK`s y consultas parametrizadas
+- [ ] BD: usuario de la app con privilegios mínimos, RLS en `books`, `CHECK`s, bitácora de solo inserción y consultas parametrizadas
 - [ ] Secretos solo en `.env`, con `.env.example` en el repo
 - [ ] Logging de eventos de seguridad sin datos sensibles
