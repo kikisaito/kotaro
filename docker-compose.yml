@@ -73,6 +73,9 @@ services:
       JWT_ACCESS_MINUTES: ${JWT_ACCESS_MINUTES:-15}
       JWT_REFRESH_DAYS: ${JWT_REFRESH_DAYS:-7}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
+      # Límites del paso 2.12. Solo se relajan para pruebas funcionales.
+      LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-5 per minute}
+      GLOBAL_RATE_LIMIT: ${GLOBAL_RATE_LIMIT:-100 per minute}
     depends_on:
       migrate:
         condition: service_completed_successfully

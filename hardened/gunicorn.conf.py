@@ -22,10 +22,42 @@ limit_request_line = 4094
 limit_request_fields = 50
 limit_request_field_size = 8190
 
-# Logs a stdout/stderr: los recoge Docker.
+# Logs en JSON a stdout (paso 2.14): los recoge Docker.
 accesslog = "-"
 errorlog = "-"
 loglevel = "info"
+# Access log: una línea JSON por petición. Solo la ruta (%(U)s), nunca la
+# query string, por si alguien manda un token ahí. %(h)s es Nginx; la IP real
+# viene en X-Forwarded-For.
+access_log_format = (
+    '{"time":"%(t)s","logger":"gunicorn.access","method":"%(m)s","path":"%(U)s",'
+    '"status":%(s)s,"bytes":"%(B)s","duration_ms":%(M)s,"peer":"%(h)s",'
+    '"forwarded_for":"%({x-forwarded-for}i)s","request_id":"%({x-request-id}o)s"}'
+)
+logconfig_dict = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "json": {
+            "()": "pythonjsonlogger.json.JsonFormatter",
+            "fmt": "%(asctime)s %(levelname)s %(name)s %(message)s",
+            "rename_fields": {"asctime": "time", "levelname": "level", "name": "logger"},
+        },
+        "raw": {"format": "%(message)s"},
+    },
+    "handlers": {
+        "error": {"class": "logging.StreamHandler", "formatter": "json", "stream": "ext://sys.stdout"},
+        "access": {"class": "logging.StreamHandler", "formatter": "raw", "stream": "ext://sys.stdout"},
+    },
+    # Gunicorn mezcla este dict con el suyo por defecto, cuyo logger raíz usa
+    # un handler "console" que aquí no existe: hay que definir el raíz.
+    # (La app reemplaza luego el handler raíz por el suyo, también JSON.)
+    "root": {"handlers": ["error"], "level": "INFO"},
+    "loggers": {
+        "gunicorn.error": {"handlers": ["error"], "level": "INFO", "propagate": False},
+        "gunicorn.access": {"handlers": ["access"], "level": "INFO", "propagate": False},
+    },
+}
 
 # La API no publica puerto: solo le llega tráfico de la red interna de Docker
 # (Nginx). Por eso se acepta X-Forwarded-Proto de cualquier IP de esa red.

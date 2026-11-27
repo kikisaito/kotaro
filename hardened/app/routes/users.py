@@ -22,7 +22,7 @@ from ..errors import ApiError
 from ..models import User
 from ..schemas import EmailIn, PageParams, PasswordChangeIn, UserOut
 from ..security.decorators import require_admin, require_auth
-from ..security.events import record_event
+from ..security.events import log_event, record_event
 from ..security.passwords import hash_password, verify_password
 from ..validation import parse_json, parse_query
 
@@ -137,6 +137,7 @@ def update_password(username: str):
         # progresivo): un token robado no sirve para adivinar la contraseña.
         session.execute(select(func.kotaro.register_login_failure(current.id, inet(None))))
         session.commit()
+        log_event("login_failed", current.id, reason="wrong_current_password")
         raise ApiError(403, "La contraseña actual no es correcta")
 
     # El trigger de la BD revoca todos los refresh tokens del usuario y
@@ -148,6 +149,7 @@ def update_password(username: str):
         .values(password_hash=hash_password(data.password))
     )
     session.commit()
+    log_event("password_changed", current.id)
     return "", 204
 
 
@@ -168,4 +170,5 @@ def delete_user(username: str):
     if result.rowcount == 0:
         raise ApiError(404)
     # El trigger de la BD registra user_deleted en la bitácora.
+    log_event("user_deleted", g.current_user.id, target=username)
     return jsonify(message="User deleted.", status="success"), 200

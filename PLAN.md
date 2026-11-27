@@ -371,6 +371,7 @@ Usa un esquema de salida (`UserOut`) que **nunca** incluya `password_hash`, aunq
 3. **Bloqueo progresivo en la BD**: tras 5 fallos, `locked_until = now() + 1 min`. Después 5 minutos, luego 15. Al acertar, el contador vuelve a 0.
 4. **Respuesta uniforme**: tanto el rate limit como la cuenta bloqueada responden **429** con el mismo cuerpo (`{"error": "Demasiados intentos, intenta más tarde"}`) y la cabecera `Retry-After`. Mientras está bloqueada, la cuenta responde 429 **incluso con la contraseña correcta**. Como el límite por username también aplica a usuarios que no existen, el 429 no revela si la cuenta existe.
 5. Con Gunicorn de un solo worker y varios hilos, el almacenamiento `memory://` basta. Con más workers, hace falta Redis.
+6. Los límites salen de `LOGIN_RATE_LIMIT` y `GLOBAL_RATE_LIMIT` (por defecto los de arriba). Las pruebas funcionales que hacen muchos logins por minuto los relajan; la demo y las auditorías del "después" usan siempre los valores por defecto.
 
 **Riesgo aceptado (va en el reporte)**: el bloqueo por username permite que un atacante bloquee la cuenta de otra persona a propósito (DoS de cuenta). Se mitiga con bloqueos cortos y crecientes en lugar de permanentes; la mitigación completa (CAPTCHA, MFA) queda como trabajo futuro.
 

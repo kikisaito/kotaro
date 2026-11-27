@@ -9,6 +9,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
+from limits import parse_many
+
 MIN_JWT_SECRET_LENGTH = 32
 
 
@@ -48,6 +50,10 @@ class Config:
 
     cors_origins: tuple[str, ...]
 
+    # Rate limiting (paso 2.12). Sintaxis de la librería limits.
+    login_rate_limit: str = "5 per minute"     # por IP y, aparte, por username
+    global_rate_limit: str = "100 per minute"  # por usuario (o por IP sin token)
+
     # Respaldo del client_max_body_size de Nginx (paso 2.10).
     max_content_length: int = 16 * 1024
 
@@ -65,7 +71,17 @@ class Config:
         if "*" in origins:
             raise ConfigError("CORS_ORIGINS no puede contener '*'")
 
+        login_limit = os.environ.get("LOGIN_RATE_LIMIT", cls.login_rate_limit).strip()
+        global_limit = os.environ.get("GLOBAL_RATE_LIMIT", cls.global_rate_limit).strip()
+        for name, value in (("LOGIN_RATE_LIMIT", login_limit), ("GLOBAL_RATE_LIMIT", global_limit)):
+            try:
+                parse_many(value)
+            except ValueError as exc:
+                raise ConfigError(f"{name} no es un límite válido: {value!r}") from exc
+
         return cls(
+            login_rate_limit=login_limit,
+            global_rate_limit=global_limit,
             db_host=_required("DB_HOST"),
             db_port=_int("DB_PORT", 5432, 1, 65535),
             db_name=_required("DB_NAME"),

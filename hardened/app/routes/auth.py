@@ -18,8 +18,9 @@ from ..db import get_session, inet, timestamptz
 from ..errors import ApiError
 from ..models import RefreshToken, User
 from ..schemas import LoginIn, RefreshIn, RegisterIn
-from ..security.events import client_ip, record_event, user_agent
+from ..security.events import client_ip, log_event, record_event, user_agent
 from ..security.passwords import DUMMY_HASH, hash_password, verify_password
+from ..security.ratelimit import limiter, login_ip_key, login_limit, login_username_key
 from ..security.tokens import (
     REFRESH,
     TokenError,
@@ -86,6 +87,8 @@ def _locked_response(locked_until: datetime) -> ApiError:
 
 
 @bp.post("/users/v1/login")
+@limiter.limit(login_limit, key_func=login_ip_key)
+@limiter.limit(login_limit, key_func=login_username_key)
 def login():
     data = parse_json(LoginIn)
     session = get_session()
@@ -109,10 +112,14 @@ def login():
 
     if not verify_password(user.password_hash, data.password):
         # Contador atómico y bloqueo progresivo en la BD (sin carreras).
-        session.execute(
+        # La función inserta login_failed (y login_locked) en la bitácora.
+        locked_until = session.scalar(
             select(func.kotaro.register_login_failure(user.id, inet(client_ip())))
         )
         session.commit()
+        log_event("login_failed", user.id, reason="bad_password")
+        if locked_until is not None:
+            log_event("login_locked", user.id, locked_until=locked_until.isoformat())
         raise ApiError(401, INVALID_CREDENTIALS)
 
     session.execute(select(func.kotaro.register_login_success(user.id, inet(client_ip()))))
@@ -121,6 +128,7 @@ def login():
     refresh = issue_refresh(user.id)
     _store_refresh(session, user.id, refresh)
     session.commit()
+    log_event("login_success", user.id)
 
     return jsonify(
         auth_token=issue_access(user.id, user.role),  # mismo nombre que VAmPI
@@ -164,6 +172,13 @@ def refresh():
     session.commit()
 
     if row.result != "ok":
+        # La función ya guardó token_reuse / token_invalid en la bitácora.
+        log_event(
+            "token_reuse" if row.result == "reuse" else "token_invalid",
+            row.token_user_id,
+            reason=row.result,
+            kind="refresh",
+        )
         raise ApiError(401)
 
     user = session.get(User, row.token_user_id)
@@ -201,4 +216,5 @@ def logout():
 
     session.execute(select(func.kotaro.revoke_token_family(known)))
     session.commit()
+    log_event("tokens_revoked", claims["sub"], scope="family", reason="logout")
     return "", 204
