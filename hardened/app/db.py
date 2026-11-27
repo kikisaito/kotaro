@@ -1,0 +1,73 @@
+"""Engine y sesión de SQLAlchemy (paso 2.2).
+
+- La API se conecta como kotaro_app (privilegios mínimos, ver 01_init.sql).
+- Una sesión por petición, guardada en `g` y cerrada en teardown.
+- Regla de oro: cero SQL armado con f-strings o concatenación. Todo pasa por
+  el ORM o por text() con parámetros.
+"""
+
+from __future__ import annotations
+
+import uuid
+
+from flask import Flask, current_app, g
+from sqlalchemy import URL, create_engine, text
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from .config import Config
+
+_ENGINE_KEY = "kotaro.engine"
+_SESSIONMAKER_KEY = "kotaro.sessionmaker"
+
+
+def build_engine(config: Config) -> Engine:
+    url = URL.create(
+        "postgresql+psycopg",
+        username=config.db_user,
+        password=config.db_password,
+        host=config.db_host,
+        port=config.db_port,
+        database=config.db_name,
+    )
+    return create_engine(
+        url,
+        pool_pre_ping=True,
+        pool_size=5,
+        max_overflow=5,
+        pool_recycle=1800,
+        connect_args={"application_name": "kotaro-api", "connect_timeout": 5},
+    )
+
+
+def init_db(app: Flask, config: Config) -> None:
+    engine = build_engine(config)
+    app.extensions[_ENGINE_KEY] = engine
+    app.extensions[_SESSIONMAKER_KEY] = sessionmaker(bind=engine, expire_on_commit=False)
+
+    @app.teardown_appcontext
+    def _close_session(exc: BaseException | None) -> None:
+        session: Session | None = g.pop("db_session", None)
+        if session is not None:
+            if exc is not None:
+                session.rollback()
+            session.close()
+
+
+def get_session() -> Session:
+    """Sesión de la petición actual (se crea la primera vez que se pide)."""
+    if "db_session" not in g:
+        g.db_session = current_app.extensions[_SESSIONMAKER_KEY]()
+    return g.db_session
+
+
+def set_rls_user(session: Session, user_id: uuid.UUID) -> None:
+    """Fija el usuario para Row-Level Security en la transacción actual.
+
+    Obligatorio antes de tocar `books`: sin esto la BD no devuelve filas.
+    El tercer argumento `true` limita la variable a esta transacción, así que
+    no se filtra a otra petición que reutilice la conexión del pool.
+    """
+    session.execute(
+        text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user_id)}
+    )

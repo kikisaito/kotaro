@@ -1,11 +1,18 @@
 # kotaro · stack de la versión endurecida
 #
 #   cp .env.example .env    # y reemplaza todos los valores
-#   docker compose up -d db
+#   docker compose up -d --build --wait
 #   docker compose run --rm seed
 #
-# Fases siguientes agregan: migrate, api (Flask + Gunicorn) y nginx (TLS).
+# Orden de arranque: db (sana) -> migrate (termina bien) -> api (sana).
+# La Fase 3 agrega nginx (TLS), que será el único servicio con puerto publicado.
 name: kotaro
+
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  read_only: true
+  tmpfs: [/tmp]
 
 services:
   db:
@@ -19,8 +26,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD en .env}
       OWNER_DB_PASSWORD: ${OWNER_DB_PASSWORD:?falta OWNER_DB_PASSWORD en .env}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?falta APP_DB_PASSWORD en .env}
-      # Sin esto la imagen deja "host all all all scram-sha-256" igual, pero
-      # lo fijamos explícito: nada de "trust" para conexiones por red.
+      # SCRAM también para conexiones locales: nada de "trust".
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -36,20 +42,51 @@ services:
       retries: 10
       start_period: 10s
 
+  # Migraciones de Alembic (paso 2.3). Corre como kotaro_owner y termina.
+  migrate:
+    build: ./hardened
+    image: kotaro-api:dev
+    <<: *hardening
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DB_HOST: db
+      DB_NAME: ${POSTGRES_DB}
+      DB_USER: kotaro_owner
+      DB_PASSWORD: ${OWNER_DB_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [backend]
+    restart: "no"
+
+  # API endurecida (Fase 2). Corre como kotaro_app con Gunicorn.
+  api:
+    image: kotaro-api:dev
+    <<: *hardening
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_NAME: ${POSTGRES_DB}
+      DB_USER: kotaro_app
+      DB_PASSWORD: ${APP_DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?falta JWT_SECRET en .env}
+      JWT_ACCESS_MINUTES: ${JWT_ACCESS_MINUTES:-15}
+      JWT_REFRESH_DAYS: ${JWT_REFRESH_DAYS:-7}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    # Sin "ports" hasta la Fase 3: solo Nginx publicará un puerto.
+    networks: [backend]
+
   # Datos semilla (paso 1.4). Se ejecuta a mano, no al levantar el stack:
   #   docker compose run --rm seed
   # Usa kotaro_owner porque kotaro_app no puede escribir la columna role.
   seed:
     profiles: [tools]
-    image: python:3.12-slim
-    working_dir: /app
-    command:
-      - sh
-      - -c
-      - >-
-        pip install --quiet --disable-pip-version-check --root-user-action=ignore
-        "psycopg[binary]==3.2.3" "argon2-cffi==23.1.0"
-        && python seed.py
+    image: kotaro-api:dev
+    <<: *hardening
+    command: ["python", "-m", "app.seed"]
     environment:
       DB_HOST: db
       DB_NAME: ${POSTGRES_DB}
@@ -58,18 +95,14 @@ services:
       SEED_ALICE_PASSWORD: ${SEED_ALICE_PASSWORD:?falta SEED_ALICE_PASSWORD en .env}
       SEED_BOB_PASSWORD: ${SEED_BOB_PASSWORD:?falta SEED_BOB_PASSWORD en .env}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?falta SEED_ADMIN_PASSWORD en .env}
-    volumes:
-      - ./hardened/app/seed.py:/app/seed.py:ro
     depends_on:
       db:
         condition: service_healthy
-    # backend para llegar a la BD; default para descargar dependencias.
-    networks: [backend, default]
+    networks: [backend]
 
 networks:
   backend:
     internal: true   # sin salida a internet ni acceso desde el host
-  default: {}
 
 volumes:
   pgdata:

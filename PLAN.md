@@ -245,6 +245,8 @@ hardened/app/
 2. `models.py`: los modelos de SQLAlchemy reflejan exactamente `01_init.sql`, con `schema="kotaro"` en cada tabla.
 3. **Contrato con la BD** (ver `docs/esquema.md`): en cada transacción que toque `books`, ejecuta `SELECT set_config('app.user_id', :uid, true)` antes de cualquier consulta, y usa las funciones `register_login_*` y `rotate_refresh_token` en lugar de escribir esas columnas a mano.
 4. **Regla de oro**: cero SQL construido con f-strings o concatenación. Todo pasa por el ORM o por `text()` con parámetros.
+5. **Escrituras con `insert()`/`update()` explícitos**, nombrando solo las columnas que `kotaro_app` puede escribir. `session.add()` incluye columnas anulables no asignadas (por ejemplo `locked_until = NULL`) y la BD lo rechaza con "permission denied".
+6. `username` y `email` se mapean como `CITEXT`, no `String`: con `String` el dialecto psycopg añade `::VARCHAR` y la comparación deja de ser insensible a mayúsculas.
 
 ✅ **Hecho cuando**: desde un shell de Flask puedes consultar los usuarios del seed.
 

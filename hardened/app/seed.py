@@ -34,9 +34,9 @@ PASSWORD_MIN, PASSWORD_MAX = 12, 128
 
 SEED_USERS = [
     # (username, email, rol, variable con la contraseña)
-    ("alice", "alice@kotaro.test", "user", "SEED_ALICE_PASSWORD"),
-    ("bob", "bob@kotaro.test", "user", "SEED_BOB_PASSWORD"),
-    ("admin", "admin@kotaro.test", "admin", "SEED_ADMIN_PASSWORD"),
+    ("alice", "alice@example.com", "user", "SEED_ALICE_PASSWORD"),
+    ("bob", "bob@example.com", "user", "SEED_BOB_PASSWORD"),
+    ("admin", "admin@example.com", "admin", "SEED_ADMIN_PASSWORD"),
 ]
 BOOKS_PER_USER = 2
 
