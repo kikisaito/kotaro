@@ -26,3 +26,11 @@ def parse_json(model: type[M]) -> M:
     if data is None:
         raise ApiError(400, "El body no es un JSON válido")
     return model.model_validate(data)
+
+
+def parse_query(model: type[M]) -> M:
+    """Valida los parámetros de la query string (repetidos o desconocidos -> 422)."""
+    args = request.args
+    if any(len(args.getlist(k)) > 1 for k in args):
+        raise ApiError(422, "Parámetro repetido en la query string")
+    return model.model_validate(args.to_dict())

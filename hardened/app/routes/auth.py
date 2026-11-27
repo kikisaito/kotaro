@@ -1,23 +1,38 @@
 """Registro y autenticación.
 
 Paso 2.4: registro (cierra el mass assignment de API3).
-Pasos 2.5 y 2.6 agregan login, refresh y logout.
+Paso 2.5: login con JWT de vida corta (API2).
+Paso 2.6: rotación y revocación de refresh tokens con detección de reuso.
 """
 
 from __future__ import annotations
 
+import math
+from datetime import datetime, timezone
+
 from flask import Blueprint, jsonify
-from sqlalchemy import insert
+from sqlalchemy import func, insert, select
 from sqlalchemy.exc import IntegrityError
 
-from ..db import get_session
+from ..db import get_session, inet, timestamptz
 from ..errors import ApiError
-from ..models import User
-from ..schemas import RegisterIn
-from ..security.passwords import hash_password
+from ..models import RefreshToken, User
+from ..schemas import LoginIn, RefreshIn, RegisterIn
+from ..security.events import client_ip, record_event, user_agent
+from ..security.passwords import DUMMY_HASH, hash_password, verify_password
+from ..security.tokens import (
+    REFRESH,
+    TokenError,
+    decode,
+    issue_access,
+    issue_refresh,
+    token_hash,
+)
 from ..validation import parse_json
 
 bp = Blueprint("auth", __name__)
+
+INVALID_CREDENTIALS = "Credenciales inválidas"
 
 
 @bp.post("/users/v1/register")
@@ -49,3 +64,141 @@ def register():
         message="Successfully registered. Login to receive an auth token.",
         status="success",
     ), 200
+
+
+def _store_refresh(session, user_id, issued) -> None:
+    session.execute(
+        insert(RefreshToken).values(
+            id=issued.jti,
+            user_id=user_id,
+            family_id=issued.family_id,
+            token_hash=issued.token_hash,
+            expires_at=issued.expires_at,
+            ip=client_ip(),
+            user_agent=user_agent(),
+        )
+    )
+
+
+def _locked_response(locked_until: datetime) -> ApiError:
+    seconds = max(1, math.ceil((locked_until - datetime.now(timezone.utc)).total_seconds()))
+    return ApiError(429, headers={"Retry-After": str(seconds)})
+
+
+@bp.post("/users/v1/login")
+def login():
+    data = parse_json(LoginIn)
+    session = get_session()
+
+    user = session.scalar(select(User).where(User.username == data.username))
+
+    if user is None:
+        # Verifica contra un hash falso: el tiempo de respuesta es el mismo
+        # que con un usuario real y no revela qué usuarios existen.
+        verify_password(DUMMY_HASH, data.password)
+        record_event(session, "login_failed", None, reason="unknown_user")
+        session.commit()
+        raise ApiError(401, INVALID_CREDENTIALS)
+
+    # Cuenta bloqueada: 429 incluso con la contraseña correcta (paso 2.12).
+    # Mientras dure el bloqueo no se suman más fallos.
+    if user.locked_until is not None and user.locked_until > datetime.now(timezone.utc):
+        record_event(session, "login_locked", user.id, reason="attempt_while_locked")
+        session.commit()
+        raise _locked_response(user.locked_until)
+
+    if not verify_password(user.password_hash, data.password):
+        # Contador atómico y bloqueo progresivo en la BD (sin carreras).
+        session.execute(
+            select(func.kotaro.register_login_failure(user.id, inet(client_ip())))
+        )
+        session.commit()
+        raise ApiError(401, INVALID_CREDENTIALS)
+
+    session.execute(select(func.kotaro.register_login_success(user.id, inet(client_ip()))))
+
+    # Cada login abre una familia nueva de refresh tokens.
+    refresh = issue_refresh(user.id)
+    _store_refresh(session, user.id, refresh)
+    session.commit()
+
+    return jsonify(
+        auth_token=issue_access(user.id, user.role),  # mismo nombre que VAmPI
+        refresh_token=refresh.token,
+        token_type="Bearer",
+        message="Successfully logged in.",
+        status="success",
+    ), 200
+
+
+@bp.post("/auth/refresh")
+def refresh():
+    data = parse_json(RefreshIn)
+    session = get_session()
+
+    try:
+        claims = decode(data.refresh_token, REFRESH)
+    except TokenError as exc:
+        record_event(session, "token_invalid", None, reason=str(exc), kind="refresh")
+        session.commit()
+        raise ApiError(401) from None
+
+    new = issue_refresh(claims["sub"], claims["fam"])
+
+    # Toda la lógica de rotación vive en la BD, en una sola transacción con
+    # SELECT ... FOR UPDATE: dos peticiones simultáneas con el mismo token
+    # nunca obtienen dos sucesores válidos.
+    rotation = func.kotaro.rotate_refresh_token(
+        claims["jti"],
+        token_hash(data.refresh_token),  # la BD compara contra el hash guardado
+        new.jti,
+        new.token_hash,
+        timestamptz(new.expires_at),
+        inet(client_ip()),
+        user_agent(),
+    ).table_valued("result", "token_user_id", "token_family_id")
+    row = session.execute(select(rotation)).one()
+
+    # Se confirma SIEMPRE: en caso de reuso, la revocación de la familia y
+    # el evento token_reuse deben quedar guardados aunque se responda 401.
+    session.commit()
+
+    if row.result != "ok":
+        raise ApiError(401)
+
+    user = session.get(User, row.token_user_id)
+    if user is None:  # borrado entre medio
+        raise ApiError(401)
+
+    return jsonify(
+        auth_token=issue_access(user.id, user.role),
+        refresh_token=new.token,
+        token_type="Bearer",
+        status="success",
+    ), 200
+
+
+@bp.post("/auth/logout")
+def logout():
+    """Revoca la familia completa del refresh token (todas sus rotaciones)."""
+    data = parse_json(RefreshIn)
+    session = get_session()
+
+    try:
+        claims = decode(data.refresh_token, REFRESH)
+    except TokenError:
+        raise ApiError(401) from None
+
+    # Solo si el token existe y su hash coincide: no basta con un JWT válido.
+    known = session.scalar(
+        select(RefreshToken.family_id).where(
+            RefreshToken.id == claims["jti"],
+            RefreshToken.token_hash == token_hash(data.refresh_token),
+        )
+    )
+    if known is None:
+        raise ApiError(401)
+
+    session.execute(select(func.kotaro.revoke_token_family(known)))
+    session.commit()
+    return "", 204

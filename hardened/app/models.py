@@ -17,7 +17,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, ForeignKey, Integer, String, Text, text
+from sqlalchemy import BigInteger, FetchedValue, ForeignKey, Integer, String, Text, text
 from sqlalchemy.dialects.postgresql import CITEXT, ENUM, INET, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import CHAR, TIMESTAMP
@@ -121,15 +121,21 @@ class RefreshToken(Base):
 class SecurityEvent(Base):
     """Bitácora de solo inserción. kotaro_app puede insertar, pero no leer.
 
-    Por eso no se usa session.add(): el ORM haría INSERT ... RETURNING id, y
-    RETURNING exige SELECT. Se inserta con insert(SecurityEvent).values(...)
-    sin RETURNING (paso 2.14).
+    SQLAlchemy añade por defecto INSERT ... RETURNING id, y RETURNING exige
+    SELECT. Por eso la tabla lleva implicit_returning=False y se inserta con
+    insert(SecurityEvent).values(...), nunca con session.add() (paso 2.14).
     """
 
     __tablename__ = "security_events"
-    __table_args__ = {"schema": SCHEMA}
+    __table_args__ = {"schema": SCHEMA, "implicit_returning": False}
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    # GENERATED ALWAYS AS IDENTITY en la BD. Sin RETURNING, SQLAlchemy pediría
+    # antes un nextval() a la secuencia (aunque se declare Identity), y
+    # kotaro_app no tiene permiso sobre ella. autoincrement=False +
+    # FetchedValue() le indican que el valor lo genera el servidor.
+    id: Mapped[int] = mapped_column(
+        BigInteger, primary_key=True, autoincrement=False, server_default=FetchedValue()
+    )
     event_type: Mapped[str] = mapped_column(SecurityEventType, nullable=False)
     user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.users.id", ondelete="SET NULL")

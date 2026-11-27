@@ -38,10 +38,11 @@ MESSAGES = {
 class ApiError(Exception):
     """Error controlado con un status y un mensaje seguro para el cliente."""
 
-    def __init__(self, status: int, message: str | None = None):
+    def __init__(self, status: int, message: str | None = None, headers: dict | None = None):
         super().__init__(message)
         self.status = status
         self.message = message or MESSAGES.get(status, "Error")
+        self.headers = headers or {}
 
 
 def request_id() -> str:
@@ -80,7 +81,11 @@ def register_error_handlers(app: Flask) -> None:
 
     @app.errorhandler(ApiError)
     def _api_error(exc: ApiError):
-        return error_response(exc.status, exc.message)
+        response, status = error_response(exc.status, exc.message)
+        response.headers.update(exc.headers)
+        if status == 401 and "WWW-Authenticate" not in response.headers:
+            response.headers["WWW-Authenticate"] = 'Bearer realm="kotaro"'
+        return response, status
 
     @app.errorhandler(ValidationError)
     def _validation_error(exc: ValidationError):

@@ -30,9 +30,11 @@ def create_app(config: Config | None = None) -> Flask:
     init_db(app, config)
     register_error_handlers(app)
 
-    from .routes import auth
+    from .routes import auth, books, users
 
     app.register_blueprint(auth.bp)
+    app.register_blueprint(users.bp)
+    app.register_blueprint(books.bp)
 
     @app.get("/health")
     def health():

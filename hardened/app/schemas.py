@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator
 
 Username = Annotated[
     str, StringConstraints(pattern=r"^[a-zA-Z0-9_]{3,32}$", strict=True)
@@ -25,17 +25,73 @@ class StrictIn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
 
 
+RESERVED_USERNAMES = {"_debug"}
+
+
 class RegisterIn(StrictIn):
     username: Username
     email: Email
     password: Password
 
+    @field_validator("username")
+    @classmethod
+    def _not_reserved(cls, value: str) -> str:
+        if value.lower() in RESERVED_USERNAMES:
+            raise ValueError("username reservado")
+        return value
+
+
+class LoginIn(StrictIn):
+    # Sin el patrón del username: un formato inválido es simplemente un
+    # login fallido (401), no una pista de qué usernames son válidos.
+    # Los máximos evitan que un password enorme haga trabajar a argon2.
+    username: Annotated[str, StringConstraints(min_length=1, max_length=64, strict=True)]
+    password: Annotated[str, StringConstraints(min_length=1, max_length=128, strict=True)]
+
+
+class RefreshIn(StrictIn):
+    refresh_token: Annotated[str, StringConstraints(min_length=1, max_length=2048, strict=True)]
+
+
+class EmailIn(StrictIn):
+    email: Email
+
+
+class PasswordChangeIn(StrictIn):
+    # Compatible con VAmPI ("password" es la nueva) y además exige la actual.
+    current_password: Annotated[str, StringConstraints(min_length=1, max_length=128, strict=True)]
+    password: Password
+
+
+class BookIn(StrictIn):
+    # Mismos nombres que VAmPI. owner_id NO existe aquí: sale del token.
+    book_title: Annotated[str, StringConstraints(min_length=1, max_length=200, strict=True)]
+    secret: Annotated[str, StringConstraints(min_length=1, max_length=2000, strict=True)]
+
+
+class PageParams(StrictIn):
+    """?page=1&size=20. size máximo 50; fuera de rango -> 422 (paso 2.10)."""
+
+    page: int = Field(default=1, ge=1, le=10_000)
+    size: int = Field(default=20, ge=1, le=50)
+
 
 class UserOut(BaseModel):
-    """Datos completos de un usuario: solo para él mismo o un admin (paso 2.8)."""
+    """Datos completos de un usuario: solo para él mismo o un admin (paso 2.8).
 
-    model_config = ConfigDict(from_attributes=True)
+    Lista blanca de campos: password_hash, contadores de login y fechas
+    internas nunca salen, aunque se agreguen al modelo después.
+    """
+
+    model_config = ConfigDict(from_attributes=True, extra="ignore")
 
     username: str
     email: str
     role: str
+    admin: bool  # mismo campo que VAmPI
+
+    @classmethod
+    def of(cls, user) -> "UserOut":
+        return cls(
+            username=user.username, email=user.email, role=user.role, admin=user.role == "admin"
+        )

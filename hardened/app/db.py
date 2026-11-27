@@ -9,10 +9,13 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 
 from flask import Flask, current_app, g
-from sqlalchemy import URL, create_engine, text
+from sqlalchemy import URL, create_engine, literal, text
+from sqlalchemy.dialects.postgresql import INET
 from sqlalchemy.engine import Engine
+from sqlalchemy.types import TIMESTAMP
 from sqlalchemy.orm import Session, sessionmaker
 
 from .config import Config
@@ -59,6 +62,20 @@ def get_session() -> Session:
     if "db_session" not in g:
         g.db_session = current_app.extensions[_SESSIONMAKER_KEY]()
     return g.db_session
+
+
+def inet(value: str | None):
+    """Parámetro tipado como INET para las funciones de la BD.
+
+    Sin esto el dialecto psycopg lo envía como ::VARCHAR y PostgreSQL no
+    encuentra la función (no hay cast implícito de varchar a inet).
+    """
+    return literal(value, INET)
+
+
+def timestamptz(value: datetime):
+    """Parámetro tipado como timestamptz (no como timestamp sin zona)."""
+    return literal(value, TIMESTAMP(timezone=True))
 
 
 def set_rls_user(session: Session, user_id: uuid.UUID) -> None:

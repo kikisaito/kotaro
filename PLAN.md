@@ -247,6 +247,8 @@ hardened/app/
 4. **Regla de oro**: cero SQL construido con f-strings o concatenación. Todo pasa por el ORM o por `text()` con parámetros.
 5. **Escrituras con `insert()`/`update()` explícitos**, nombrando solo las columnas que `kotaro_app` puede escribir. `session.add()` incluye columnas anulables no asignadas (por ejemplo `locked_until = NULL`) y la BD lo rechaza con "permission denied".
 6. `username` y `email` se mapean como `CITEXT`, no `String`: con `String` el dialecto psycopg añade `::VARCHAR` y la comparación deja de ser insensible a mayúsculas.
+7. Por la misma razón, los argumentos `INET` y `timestamptz` de las funciones de la BD van tipados (`db.inet()`, `db.timestamptz()`); si no, PostgreSQL no encuentra la función.
+8. `security_events` se inserta sin `RETURNING` y sin pedir `nextval()` (`implicit_returning=False` y `FetchedValue()` en el modelo): `kotaro_app` no puede leer la bitácora ni su secuencia.
 
 ✅ **Hecho cuando**: desde un shell de Flask puedes consultar los usuarios del seed.
 
