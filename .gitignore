@@ -1,0 +1,22 @@
+# Secretos
+.env
+*.pem
+*.key
+nginx/certs/*
+!nginx/certs/.gitkeep
+
+# Código de terceros clonado para auditar (paso 0.3)
+audits/before/vampi-src/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Editor / SO
+.vscode/settings.json
+Thumbs.db
+.DS_Store
