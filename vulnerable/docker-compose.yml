@@ -1,0 +1,20 @@
+# VAmPI en modo vulnerable: la línea base del "antes".
+# No se modifica. Solo se levanta para auditarla.
+#
+#   docker compose -f vulnerable/docker-compose.yml up -d
+#   curl http://localhost:5000/createdb      # inicializa su BD (SQLite interna)
+#
+# La imagen se fija por digest para que el "antes" sea reproducible
+# (ver docs/inventario.md para la fecha y el commit de referencia).
+name: kotaro-vulnerable
+
+services:
+  vampi:
+    image: erev0s/vampi@sha256:0a5a224b6e14ae7da6a6ea265178ff71286ff903aec74adee98f660bb0e4ca12   # latest al 2026-11-27 (build 2026-04-07)
+    container_name: vampi-vulnerable
+    environment:
+      vulnerable: "1"
+      tokentimetolive: "60"
+    ports:
+      - "127.0.0.1:5000:5000"   # solo accesible desde tu máquina
+    restart: "no"
