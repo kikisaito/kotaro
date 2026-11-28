@@ -57,7 +57,7 @@ Los resultados completos y su conteo están en [`metricas.md`](metricas.md).
 | Control | Riesgo que mitiga | Paso |
 |---|---|---|
 | JWT HS256 de 15 min con algoritmo, emisor, audiencia y tipo obligatorios (rechaza `alg: none`, HS512, otra clave) | API2 | 2.5 |
-| Refresh tokens rotatorios con **detección de reuso** (revoca toda la familia) | API2 | 2.6 |
+| Refresh tokens rotatorios con **detección de reuso** y contención automática (corta todas las sesiones de la cuenta, también los access tokens; ADR-014) | API2 | 2.6 |
 | Tokens anteriores a un cambio de contraseña dejan de servir; cambiarla revoca las sesiones | API2 | 2.7, 2.8 |
 | El usuario y su rol se leen de la BD en cada petición (un token de un usuario borrado no sirve) | API5 | 2.7 |
 | Rate limiting global por usuario (100/min) | API4 | 2.12 |

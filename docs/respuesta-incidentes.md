@@ -40,10 +40,10 @@ El `request_id` es el mismo en Nginx, en la API y en la respuesta al cliente: pe
 ### PB-1 · Reuso de refresh token (posible robo de sesión) — Crítica
 
 **Señal**: alerta `Reuso de refresh token` / evento `token_reuse`.
-**Qué ya hizo el sistema**: revocó toda la familia de tokens de esa sesión (`rotate_refresh_token`).
+**Qué ya hizo el sistema** (contención automática, [ADR-014](adr/014-contencion-automatica-del-reuso.md)): en el mismo instante del reuso revocó todos los refresh tokens de la cuenta e invalidó todos sus access tokens, **también el del atacante**. El evento `token_reuse` lo indica con `contained: true`.
 
 1. **Analizar**: `bash scripts/ir/report.sh 24`, sección "Reuso de refresh tokens". **Ojo**: `ip_reuso` suele ser la **víctima** (su app refresca con el token que le robaron); el atacante aparece en `otras_ips_de_la_sesion`. Buscar en los logs de Nginx las peticiones de esas IPs (lección del simulacro SIM-2026-001).
-2. **Contener de inmediato**: `bash scripts/ir/revoke-user.sh <usuario> 60`. Corta todas sus sesiones, **también el access token que el atacante obtuvo, que la revocación automática no alcanza**. Bloquear la IP de `otras_ips_de_la_sesion`: `bash scripts/ir/block-ip.sh <ip> "PB-1 INC-xxx"`.
+2. **Completar la contención**: las sesiones ya están cortadas. Bloquear la IP de `otras_ips_de_la_sesion`: `bash scripts/ir/block-ip.sh <ip> "PB-1 INC-xxx"`. Solo si se sospecha que el atacante también tiene la contraseña: `bash scripts/ir/revoke-user.sh <usuario> 60` (bloquea la cuenta mientras se cambia).
 3. **Erradicar**: el usuario cambia su contraseña al recuperar el acceso. Si es admin, además un nuevo `/mfa/setup`.
 4. **Recuperar**: comprobar que no haya nuevos `token_reuse` en 24 h.
 
@@ -124,7 +124,7 @@ Al menos **cada 3 meses**, uno por playbook crítico, rotando. Cada simulacro re
 | 2026-11-28 | PB-1 Robo de sesión | [`simulacros/2026-11-28-robo-de-sesion.md`](simulacros/2026-11-28-robo-de-sesion.md) | 7 s | 3 s |
 | 2026-11-28 | PB-2 Fuerza bruta distribuida (2 ejecuciones) | [`simulacros/2026-11-28-fuerza-bruta.md`](simulacros/2026-11-28-fuerza-bruta.md) | 8 s | 12 s |
 
-Los simulacros se reproducen con `bash scripts/ir/simulacros/robo-de-sesion.sh` y `bash scripts/ir/simulacros/fuerza-bruta.sh`. Ya dejaron **4 mejoras aplicadas** (IP del atacante en el reporte, cuenta objetivo en los eventos del rate limiting, alerta de ataque distribuido, salvaguarda contra bloquear a la víctima) y **1 pendiente** (contención automática del access token en un reuso).
+Los simulacros se reproducen con `bash scripts/ir/simulacros/robo-de-sesion.sh` y `bash scripts/ir/simulacros/fuerza-bruta.sh`. Ya dejaron **4 mejoras aplicadas** (IP del atacante en el reporte, cuenta objetivo en los eventos del rate limiting, alerta de ataque distribuido, salvaguarda contra bloquear a la víctima) y una quinta que salió de la lección L2: la **contención automática** del access token en un reuso ([ADR-014](adr/014-contencion-automatica-del-reuso.md)), verificada repitiendo el simulacro.
 
 ## 7. Plantilla de informe
 

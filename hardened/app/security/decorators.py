@@ -58,6 +58,14 @@ def load_current_user() -> User:
     if int(claims["iat"]) < int(user.password_changed_at.timestamp()):
         raise _reject("issued_before_password_change", user.id)
 
+    # Sesiones cortadas (reuso de refresh token o scripts/ir/revoke-user.sh):
+    # se rechaza todo token emitido hasta ese instante. Con "<=" porque iat
+    # tiene resolución de segundos: un token del mismo segundo que el corte
+    # (por ejemplo, el del atacante justo antes del reuso) también cae.
+    cutoff = user.sessions_valid_after
+    if cutoff is not None and int(claims["iat"]) <= int(cutoff.timestamp()):
+        raise _reject("sessions_revoked", user.id)
+
     return user
 
 

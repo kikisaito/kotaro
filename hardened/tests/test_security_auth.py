@@ -168,6 +168,61 @@ class TestRefreshTokens:
             "SELECT count(*) FROM kotaro.refresh_tokens WHERE user_id = :u AND revoked_at IS NULL", u=user.id
         ) == 0
 
+    def test_reuse_kills_the_attackers_access_token(self, api, make_user, db_scalar):
+        # Riesgo R1 / lección L2 del simulacro SIM-2026-001: el atacante canjea
+        # primero el refresh token robado y recibe una sesión válida.
+        user = make_user()
+        stolen = api.tokens(user)["refresh_token"]
+        attacker = api.post("/auth/refresh", {"refresh_token": stolen}, ip="203.0.113.66").get_json()
+        assert api.get("/me", token=attacker["auth_token"]).status_code == 200
+
+        # La app de la víctima refresca con el mismo token: reuso detectado.
+        assert api.post("/auth/refresh", {"refresh_token": stolen}).status_code == 401
+
+        # Contención automática, sin intervención humana: el access token del
+        # atacante deja de servir al instante (antes duraba hasta 15 min).
+        assert api.get("/me", token=attacker["auth_token"]).status_code == 401
+        assert api.get("/books/v1", token=attacker["auth_token"]).status_code == 401
+        assert api.post("/auth/refresh", {"refresh_token": attacker["refresh_token"]}).status_code == 401
+
+        detail = db_scalar("SELECT detail FROM kotaro.security_events WHERE event_type = 'token_reuse' "
+                           "AND user_id = :u", u=user.id)
+        assert detail["contained"] is True and detail["access_tokens"] == "invalidated"
+        assert db_scalar("SELECT sessions_valid_after IS NOT NULL FROM kotaro.users WHERE id = :u", u=user.id)
+
+    def test_reuse_cuts_every_session_of_the_account(self, api, make_user, db_scalar):
+        # Quien robó un token pudo robar más: se cortan también las otras sesiones.
+        user = make_user()
+        laptop, phone = api.tokens(user), api.tokens(user)
+        rotated = api.post("/auth/refresh", {"refresh_token": laptop["refresh_token"]})
+        assert rotated.status_code == 200
+        assert api.post("/auth/refresh", {"refresh_token": laptop["refresh_token"]}).status_code == 401
+
+        assert api.get("/me", token=phone["auth_token"]).status_code == 401
+        assert api.post("/auth/refresh", {"refresh_token": phone["refresh_token"]}).status_code == 401
+        assert db_scalar("SELECT count(*) FROM kotaro.refresh_tokens "
+                         "WHERE user_id = :u AND revoked_at IS NULL", u=user.id) == 0
+        # 3 = el token reusado (ya usado, no revocado), su sucesor y el del teléfono.
+        assert db_scalar("SELECT detail->>'refresh_revoked' FROM kotaro.security_events "
+                         "WHERE event_type = 'token_reuse' AND user_id = :u", u=user.id) == "3"
+
+    def test_victim_logs_in_again_after_containment(self, api, make_user):
+        # No se bloquea la cuenta: el atacante solo tenía un token, no la contraseña.
+        user = make_user()
+        stolen = api.tokens(user)["refresh_token"]
+        api.post("/auth/refresh", {"refresh_token": stolen})
+        api.post("/auth/refresh", {"refresh_token": stolen})  # reuso
+        time.sleep(1.05)  # iat tiene resolución de segundos (el corte usa "<=")
+        assert api.get("/me", token=api.token(user)).status_code == 200
+
+    def test_reuse_does_not_touch_other_users(self, api, make_user):
+        victim, bystander = make_user(), make_user()
+        other = api.token(bystander)
+        stolen = api.tokens(victim)["refresh_token"]
+        api.post("/auth/refresh", {"refresh_token": stolen})
+        api.post("/auth/refresh", {"refresh_token": stolen})
+        assert api.get("/me", token=other).status_code == 200
+
     def test_refresh_after_logout(self, api, make_user):
         refresh = api.tokens(make_user())["refresh_token"]
         api.post("/auth/logout", {"refresh_token": refresh})

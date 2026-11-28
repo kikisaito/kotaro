@@ -75,6 +75,7 @@ class User(Base):
     )
     locked_until: Mapped[datetime | None] = mapped_column(TZ)
     password_changed_at: Mapped[datetime] = mapped_column(TZ, nullable=False, server_default=NOW)
+    sessions_valid_after: Mapped[datetime | None] = mapped_column(TZ)  # migración 0005
     # MFA (migración 0002). Los secretos TOTP van cifrados con AES-256-GCM.
     totp_secret: Mapped[bytes | None] = mapped_column(LargeBinary)
     totp_pending: Mapped[bytes | None] = mapped_column(LargeBinary)

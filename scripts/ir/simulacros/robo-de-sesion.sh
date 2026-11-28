@@ -28,9 +28,9 @@ T_ATTACK=$(date +%s)
 
 say "=== FASE 2: la app de la víctima refresca con su token (el mismo que robaron)"
 R=$(curl -sk -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "{\"refresh_token\":\"$V_REFRESH\"}" $B/auth/refresh)
-say "víctima: refresh -> $R (reuso detectado: el sistema revoca TODA la familia)"
+say "víctima: refresh -> $R (reuso detectado: la BD corta TODAS las sesiones de alice, también los access tokens)"
 say "atacante intenta refrescar con su token nuevo: $(attacker -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "{\"refresh_token\":\"$(echo "$A" | json refresh_token)\"}" https://nginx:8443/auth/refresh)"
-say "PERO el access token del atacante sigue vivo (hasta 15 min): GET libro -> $(attacker -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $A_ACCESS" https://nginx:8443/books/v1/libro-alice-1)"
+say "access token que obtuvo el atacante, sin intervención humana: GET libro -> $(attacker -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $A_ACCESS" https://nginx:8443/books/v1/libro-alice-1) (esperado 401: contención automática, migración 0005; antes daba 200 hasta 15 min)"
 
 say "=== FASE 3 (DETECCIÓN): el administrador corre el reporte"
 bash scripts/ir/report.sh 1 > /tmp/drill1-report.txt 2>&1; RC=$?
@@ -47,7 +47,7 @@ T_CONTAIN=$(date +%s)
 say "=== FASE 5 (VERIFICACIÓN)"
 say "access token robado del atacante -> $(attacker -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $A_ACCESS" https://nginx:8443/books/v1/libro-alice-1) (esperado 403: IP bloqueada en Nginx)"
 # El token robado usado desde otra IP (p. ej. si el atacante cambia de red):
-say "el mismo token desde otra IP -> $(curl -sk -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $A_ACCESS" $B/books/v1/libro-alice-1) (esperado 401: invalidado por revoke-user)"
+say "el mismo token desde otra IP -> $(curl -sk -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $A_ACCESS" $B/books/v1/libro-alice-1) (esperado 401: invalidado)"
 say "el access token de la víctima de antes del incidente -> $(curl -sk -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $V_ACCESS" $B/me) (esperado 401)"
 say "login de alice durante el bloqueo -> $(curl -sk -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "{\"username\":\"alice\",\"password\":\"$SEED_ALICE_PASSWORD\"}" $B/users/v1/login) (esperado 429)"
 echo "MÉTRICAS: detección $((T_DETECT - T_ATTACK)) s tras el ataque · contención $((T_CONTAIN - T_DETECT)) s tras la detección"

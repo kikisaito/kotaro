@@ -78,7 +78,7 @@ Todo vive en el esquema `kotaro`. `citext` va en un esquema aparte, `extensions`
 | `kotaro_app` sin permiso sobre `users.role` | API3 (mass assignment) y escalada: la API no puede crear ni promover administradores aunque tenga un bug | `GRANT INSERT/UPDATE` por columna |
 | `CHECK` y longitudes máximas | Si la validación de la app falla, la BD sigue rechazando datos inválidos. Un hash que no sea argon2id (por ejemplo, texto plano) no entra | Restricciones `*_ck` |
 | `username` y `email` con `citext` | Evita duplicados como `Alice` y `alice`, que permitirían suplantar | Columnas `citext` + `UNIQUE` |
-| Refresh tokens con hash, `family_id` y "un token vivo por familia" | API2: rotación, revocación y detección de reuso. Si se usa un token ya rotado, se revoca toda la familia | Función `rotate_refresh_token` + índice único parcial |
+| Refresh tokens con hash, `family_id` y "un token vivo por familia" | API2: rotación, revocación y detección de reuso. Si se usa un token ya rotado, se cortan todas las sesiones de la cuenta, también los access tokens (`sessions_valid_after`, migración 0005) | Función `rotate_refresh_token` + índice único parcial |
 | Funciones atómicas para el login | Condiciones de carrera: N intentos simultáneos no pierden incrementos del contador de fallos | `register_login_failure` / `register_login_success` |
 | Bloqueo progresivo | API4 / fuerza bruta: 5 fallos → 1 min, 10 → 5 min, 15 o más → 15 min | `register_login_failure` |
 | Cambiar contraseña o rol revoca las sesiones | API2: una sesión robada no sobrevive al cambio de contraseña | Trigger `tg_users_revoke_sessions` |

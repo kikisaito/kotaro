@@ -48,7 +48,7 @@ Estado: ✅ mitigada y probada · 🟡 mitigada en parte (riesgo residual docume
 | Robar la contraseña de un admin | MFA TOTP obligatorio para admins, exigido por la BD (trigger) | `test_mfa.py` | ✅ |
 | Repetir un código TOTP interceptado | `totp_last_step`: cada paso de tiempo se acepta una sola vez | `test_mfa.py` | ✅ |
 | Forjar un JWT (`alg: none`, otra llave, otro `aud`/`iss`) | HS256 fijo, `aud`, `iss`, `exp` y `type` verificados; secreto ≥ 32 bytes o la app no arranca | `forge_token` en `test_security_auth.py` | ✅ |
-| Usar un refresh token robado | Rotación con detección de reuso: revoca toda la familia | `test_security_auth.py`, simulacro [SIM-2026-001](simulacros/2026-11-28-robo-de-sesion.md) | 🟡 el access token del atacante vive hasta 15 min (contención manual con `revoke-user.sh`) |
+| Usar un refresh token robado | Rotación con detección de reuso y **contención automática**: la BD corta todas las sesiones de la cuenta, también el access token del atacante ([ADR-014](adr/014-contencion-automatica-del-reuso.md)) | `test_security_auth.py`, simulacro [SIM-2026-001](simulacros/2026-11-28-robo-de-sesion.md) repetido | ✅ |
 | Enumerar usuarios por el login | Mismo mensaje y mismo coste (hash ficticio) exista o no el usuario | `test_security_auth.py` | ✅ |
 
 ### T · Manipulación (Tampering)
@@ -105,7 +105,7 @@ Estado: ✅ mitigada y probada · 🟡 mitigada en parte (riesgo residual docume
 
 | # | Riesgo | Decisión | Seguimiento |
 |---|---|---|---|
-| R1 | El access token de un atacante sobrevive hasta 15 min a la detección de un reuso | Mitigado por la respuesta humana (`revoke-user.sh`, MTTR 3 s en el simulacro) | Mejora pendiente: contención automática |
+| R1 | ~~El access token de un atacante sobrevive hasta 15 min a la detección de un reuso~~ | **Cerrado** con la contención automática ([ADR-014](adr/014-contencion-automatica-del-reuso.md)): 401 en el mismo instante | Costo aceptado: la víctima vuelve a iniciar sesión |
 | R2 | El login se satura con un ataque distribuido (C1) | Aceptado para un solo servidor | Límite global en Nginx y más capacidad |
 | R3 | El bloqueo de cuenta deja fuera al dueño | Aceptado: es temporal | CAPTCHA o MFA tras varios fallos |
 | R4 | ~~El owner podría quitar el trigger de la bitácora~~ | **Mitigado** con el SIEM ([ADR-013](adr/013-siem-loki-vector-alertmanager.md)): detección en ≤ 30 s y copia externa | Residual: root en el host podría borrar también Loki → enviar a un SIEM en otra máquina |

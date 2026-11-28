@@ -9,7 +9,7 @@ Una ADR no se edita para cambiar la decisión: se escribe una nueva que la **ree
 | [001](001-mismo-contrato-que-vampi.md) | Comparar con VAmPI con el mismo contrato y las mismas pruebas | Aceptada |
 | [002](002-postgresql-como-defensa.md) | La base de datos como segunda línea de defensa | Aceptada |
 | [003](003-rls-contra-bola.md) | Row-Level Security contra BOLA | Aceptada |
-| [004](004-jwt-corto-y-refresh-rotado.md) | JWT de vida corta y refresh tokens rotados con detección de reuso | Aceptada |
+| [004](004-jwt-corto-y-refresh-rotado.md) | JWT de vida corta y refresh tokens rotados con detección de reuso | Aceptada (complementada por la 014) |
 | [005](005-argon2id-y-bloqueo.md) | argon2id, rate limiting y bloqueo progresivo | Aceptada |
 | [006](006-bitacora-inmutable.md) | Bitácora de seguridad de solo inserción en la base de datos | Aceptada |
 | [007](007-nginx-unico-punto-de-entrada.md) | Nginx como único punto de entrada, con TLS | Aceptada |
@@ -19,5 +19,6 @@ Una ADR no se edita para cambiar la decisión: se escribe una nueva que la **ree
 | [011](011-retencion-de-la-bitacora.md) | Retención de la bitácora: 180 días y purga controlada | Aceptada |
 | [012](012-rate-limiting-en-memoria.md) | Rate limiting en memoria con un solo worker | Aceptada |
 | [013](013-siem-loki-vector-alertmanager.md) | SIEM con Vector, Loki y Alertmanager, y copia externa de la bitácora | Aceptada |
+| [014](014-contencion-automatica-del-reuso.md) | Contención automática ante un reuso de refresh token | Aceptada (complementa la 004) |
 
 Plantilla: copiar cualquiera, con las secciones Contexto, Decisión, Consecuencias y Alternativas descartadas.

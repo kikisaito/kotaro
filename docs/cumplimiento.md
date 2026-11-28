@@ -211,3 +211,14 @@ Pendiente operativo: los respaldos **anteriores** a la migración siguen teniend
 | [ADR-013](adr/013-siem-loki-vector-alertmanager.md) | Por qué este diseño, qué cuesta (~190 MB de RAM) y qué queda: un SIEM en otra máquina para que ni root en el host pueda borrar la copia |
 
 **Excepciones vigentes a la política de parches** (sección 2 de [`politicas.md`](politicas.md#2-política-de-gestión-de-vulnerabilidades-y-parches)): CVE-2026-78661 (Alertmanager), CVE-2026-21728 y CVE-2026-28377 (Grafana). Vencen el 2026-12-05; el CI vuelve a fallar ese día si no se actualizaron.
+
+## 13. Implementado: contención automática del reuso de tokens (riesgo R1)
+
+| Entregable | Contenido |
+|---|---|
+| Migración 0005 | `users.sessions_valid_after` y `rotate_refresh_token` ampliada: ante un reuso, en la misma transacción, revoca todos los refresh tokens del usuario e invalida todos sus access tokens. La API los rechaza con el motivo `sessions_revoked`. Reversible |
+| Pruebas | 4 nuevas en `test_security_auth.py`: el access token del atacante muere al instante, se cortan las demás sesiones de la cuenta, la víctima puede volver a entrar y otros usuarios no se ven afectados |
+| Simulacro | SIM-2026-001 repetido: el access token del atacante pasa de **200 durante hasta 15 min** a **401 en el mismo instante** de la detección |
+| [ADR-014](adr/014-contencion-automatica-del-reuso.md) | Decisión, costo aceptado (la víctima vuelve a iniciar sesión) y alternativas |
+
+Con esto se cierran todas las lecciones de los simulacros y el riesgo residual R1.

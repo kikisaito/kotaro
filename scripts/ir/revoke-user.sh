@@ -4,8 +4,9 @@
 #   bash scripts/ir/revoke-user.sh <usuario> [minutos_de_bloqueo]   # por defecto 60
 #
 # - Revoca todos sus refresh tokens (revoke_user_tokens).
-# - Invalida al instante sus access tokens vigentes: mueve password_changed_at
-#   a ahora, y require_auth rechaza los tokens emitidos antes.
+# - Invalida al instante sus access tokens vigentes: fija sessions_valid_after
+#   a ahora (migración 0005), y require_auth rechaza los tokens emitidos hasta
+#   ese instante. Lo mismo que hace la BD sola ante un reuso de token.
 # - Bloquea la cuenta los minutos indicados (el login responde 429).
 # - Deja constancia en la bitácora (tokens_revoked, motivo incident_response).
 # No cambia la contraseña: si se sospecha que está comprometida, el usuario
@@ -26,7 +27,7 @@ SELECT id AS uid FROM kotaro.users WHERE username = :'u' \gset
 \if :{?uid}
   SELECT kotaro.revoke_user_tokens(:'uid') AS revocados \gset
   UPDATE kotaro.users
-     SET password_changed_at = now(),
+     SET sessions_valid_after = now(),
          locked_until = GREATEST(coalesce(locked_until, now()), now() + make_interval(mins => :'m'::int))
    WHERE id = :'uid';
   INSERT INTO kotaro.security_events (event_type, user_id, detail)
