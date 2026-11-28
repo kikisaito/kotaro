@@ -7,7 +7,8 @@
 #   curl -k https://localhost:8443/health
 #
 # Orden de arranque: db (sana) -> migrate (termina bien) -> api (sana) -> nginx.
-# Solo nginx publica un puerto (127.0.0.1:8443); Grafana, opcional, el 3000.
+# Puertos publicados, solo en 127.0.0.1: 8443 (laboratorio), 9443 (plataforma)
+# y, opcional, 3000 (Grafana).
 name: kotaro
 
 x-hardening: &hardening
@@ -235,6 +236,118 @@ services:
         condition: service_healthy
     networks: [restorenet]
 
+  # --- Plataforma de auditoría (PLAN-plataforma.md, ADR-015) ---------------------
+  # Aplicación aparte del laboratorio: su propia BD (en su propia instancia),
+  # su API, su worker del motor y su gateway en 127.0.0.1:9443.
+  #   curl -k https://localhost:9443/health
+
+  platform-db:
+    build: ./hardened/db          # la misma imagen endurecida de PostgreSQL 16
+    image: kotaro-db:dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kotaro_platform
+      POSTGRES_USER: postgres_admin
+      POSTGRES_PASSWORD: ${PLATFORM_DB_ADMIN_PASSWORD:?falta PLATFORM_DB_ADMIN_PASSWORD en .env}
+      PLATFORM_OWNER_DB_PASSWORD: ${PLATFORM_OWNER_DB_PASSWORD:?falta PLATFORM_OWNER_DB_PASSWORD en .env}
+      PLATFORM_APP_DB_PASSWORD: ${PLATFORM_APP_DB_PASSWORD:?falta PLATFORM_APP_DB_PASSWORD en .env}
+      PLATFORM_WORKER_DB_PASSWORD: ${PLATFORM_WORKER_DB_PASSWORD:?falta PLATFORM_WORKER_DB_PASSWORD en .env}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+    volumes:
+      - platform-pgdata:/var/lib/postgresql/data
+      - ./plataforma/db/01_init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    networks: [platformnet]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres_admin -d kotaro_platform -h 127.0.0.1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  platform-migrate:
+    build:
+      context: ./plataforma
+      target: runtime
+    image: kotaro-platform:dev
+    <<: *hardening
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DB_HOST: platform-db
+      DB_NAME: kotaro_platform
+      DB_USER: platform_owner
+      DB_PASSWORD: ${PLATFORM_OWNER_DB_PASSWORD}
+    depends_on:
+      platform-db:
+        condition: service_healthy
+    networks: [platformnet]
+    restart: "no"
+
+  platform-api:
+    image: kotaro-platform:dev
+    <<: *hardening
+    restart: unless-stopped
+    environment: &platform-env
+      DB_HOST: platform-db
+      DB_NAME: kotaro_platform
+      DB_USER: platform_app
+      DB_PASSWORD: ${PLATFORM_APP_DB_PASSWORD}
+      KOTARO_ENV: ${KOTARO_ENV:-development}
+      # Modo laboratorio (ADR-016): solo en desarrollo, nunca en producción.
+      KOTARO_LAB_MODE: ${KOTARO_LAB_MODE:-0}
+      CORS_ORIGINS: ${PLATFORM_CORS_ORIGINS:-}
+    depends_on:
+      platform-migrate:
+        condition: service_completed_successfully
+    networks: [platformnet]
+
+  # Motor de auditoría (ADR-017). Misma imagen, otro proceso y otro rol de BD.
+  platform-worker:
+    image: kotaro-platform:dev
+    <<: *hardening
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker"]
+    environment:
+      <<: *platform-env
+      DB_USER: platform_worker
+      DB_PASSWORD: ${PLATFORM_WORKER_DB_PASSWORD}
+      WORKER_STATE_DIR: /state
+    tmpfs: ["/tmp", "/state:uid=10001,gid=10001,mode=0700"]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, sys, time; sys.exit(time.time() - os.path.getmtime('/state/alive') > 30)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      platform-migrate:
+        condition: service_completed_successfully
+    networks: [platformnet]
+
+  platform-gateway:
+    image: nginxinc/nginx-unprivileged:1.28-alpine
+    <<: *hardening
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9443:9443"
+    volumes:
+      - ./nginx/platform.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+      - ./nginx/blocklist:/etc/nginx/blocklist:ro
+    depends_on:
+      platform-api:
+        condition: service_healthy
+      vector:
+        condition: service_started
+    networks: [platformfront, platformnet, siem]
+    healthcheck:
+      test: ["CMD", "curl", "-fsk", "-o", "/dev/null", "https://127.0.0.1:9443/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
   # --- SIEM (prioridad 7; ISO 27002 8.15, 8.16) ---------------------------------
   # Colector (Vector) -> almacenamiento (Loki) -> reglas de alerta (ruler de
   # Loki) -> Alertmanager. Todo en la red interna "siem", sin puertos
@@ -400,6 +513,48 @@ services:
         condition: service_healthy
     networks: [testnet]
 
+  # Pruebas de la plataforma:  docker compose --profile test run --rm --build platform-tests
+  platform-db-test:
+    profiles: [test]
+    build: ./hardened/db
+    image: kotaro-db:dev
+    environment:
+      POSTGRES_DB: kotaro_platform_test
+      POSTGRES_USER: postgres_admin
+      POSTGRES_PASSWORD: solo-pruebas-admin-0000
+      PLATFORM_OWNER_DB_PASSWORD: solo-pruebas-powner-000
+      PLATFORM_APP_DB_PASSWORD: solo-pruebas-papp-0000
+      PLATFORM_WORKER_DB_PASSWORD: solo-pruebas-pworker-00
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+    tmpfs: ["/var/lib/postgresql/data:uid=70,gid=70,mode=0700"]
+    volumes:
+      - ./plataforma/db/01_init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    networks: [platformtestnet]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres_admin -d kotaro_platform_test -h 127.0.0.1"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  platform-tests:
+    profiles: [test]
+    build:
+      context: ./plataforma
+      target: test
+    image: kotaro-platform:test
+    <<: *hardening
+    environment:
+      DB_HOST: platform-db-test
+      DB_NAME: kotaro_platform_test
+      DB_USER: platform_app
+      DB_PASSWORD: solo-pruebas-papp-0000
+      PLATFORM_OWNER_DB_PASSWORD: solo-pruebas-powner-000
+      PLATFORM_WORKER_DB_PASSWORD: solo-pruebas-pworker-00
+    depends_on:
+      platform-db-test:
+        condition: service_healthy
+    networks: [platformtestnet]
+
 networks:
   offsitenet:
     internal: true
@@ -413,9 +568,15 @@ networks:
   siem:
     internal: true   # colector, Loki y Alertmanager: sin salida ni acceso desde el host
   siemui: {}         # solo Grafana: la red con su puerto publicado (127.0.0.1)
+  platformnet:
+    internal: true   # BD, API y worker de la plataforma
+  platformfront: {}  # solo el gateway de la plataforma (127.0.0.1:9443)
+  platformtestnet:
+    internal: true
 
 volumes:
   pgdata:
+  platform-pgdata:  # BD de la plataforma (ADR-015)
   siem-state:       # cursor del shipper (último evento enviado)
   loki-data:
   alertmanager-data:

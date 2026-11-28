@@ -46,6 +46,10 @@ transforms:
     type: remap
     inputs: [nginx]
     source: |
+      # Dos gateways envían aquí: el del laboratorio (tag "nginx") y el de la
+      # plataforma (tag "platform"). La etiqueta de syslog dice cuál fue. Con
+      # "nohostname", Vector lee la etiqueta como hostname, no como appname.
+      gateway = if .hostname == "platform" || .appname == "platform" { "platform" } else { "lab" }
       parsed, err = parse_json(.message)
       if err == null && is_object(parsed) {
         . = parsed
@@ -53,6 +57,7 @@ transforms:
         . = {"message": .message, "parse_error": true}
       }
       .source = "nginx"
+      .gateway = gateway
 
   bitacora_ts:
     type: remap

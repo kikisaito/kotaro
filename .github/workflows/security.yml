@@ -31,7 +31,7 @@ concurrency:
 
 jobs:
   semgrep:
-    name: Semgrep (hardened/)
+    name: Semgrep (hardened/ y plataforma/)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -41,10 +41,14 @@ jobs:
 
       - name: Semgrep, falla con hallazgos de severidad ERROR
         run: |
-          docker run --rm -v "$PWD/hardened:/src:ro" semgrep/semgrep:latest \
-            semgrep scan --config p/python --config p/flask \
-              --config p/security-audit --config p/owasp-top-ten \
-              --exclude tests --metrics=off --severity ERROR --error /src
+          for dir in hardened plataforma; do
+            echo "::group::$dir"
+            docker run --rm -v "$PWD/$dir:/src:ro" semgrep/semgrep:latest \
+              semgrep scan --config p/python --config p/flask \
+                --config p/security-audit --config p/owasp-top-ten \
+                --exclude tests --metrics=off --severity ERROR --error /src
+            echo "::endgroup::"
+          done
 
   deps:
     name: Dependencias vulnerables (pip-audit)
@@ -55,12 +59,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: pip-audit sobre producción y desarrollo
+      - name: pip-audit sobre producción y desarrollo (laboratorio y plataforma)
         run: |
-          docker run --rm -v "$PWD/hardened:/h:ro" python:3.12-slim sh -c '
+          docker run --rm -v "$PWD/hardened:/h:ro" -v "$PWD/plataforma:/p:ro" python:3.12-slim sh -c '
             pip install --quiet --root-user-action=ignore --disable-pip-version-check pip-audit==2.10.1 &&
-            pip-audit --strict -r /h/requirements.txt &&
-            pip-audit --strict -r /h/requirements-dev.txt'
+            for d in /h /p; do
+              pip-audit --strict -r $d/requirements.txt && pip-audit --strict -r $d/requirements-dev.txt || exit 1
+            done'
 
   secrets:
     name: Secretos en el historial (gitleaks)
@@ -86,15 +91,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Construir las imágenes propias (API, BD y respaldo)
+      - name: Construir las imágenes propias (API, BD, respaldo y plataforma)
         run: |
           docker build --target runtime -t kotaro-api:ci hardened
           docker build -t kotaro-db:ci hardened/db
           docker build -t kotaro-backup:ci backup
+          docker build --target runtime -t kotaro-platform:ci plataforma
 
       - name: Vulnerabilidades de las imágenes (HIGH/CRITICAL con corrección disponible)
         run: |
-          for img in kotaro-api:ci kotaro-db:ci kotaro-backup:ci; do
+          for img in kotaro-api:ci kotaro-db:ci kotaro-backup:ci kotaro-platform:ci; do
             echo "::group::$img"
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.2 \
               image --quiet --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
@@ -136,6 +142,11 @@ jobs:
 
       - name: pytest contra PostgreSQL efímero
         run: docker compose --profile test run --rm --build tests
+
+      # La plataforma de auditoría (PLAN-plataforma.md) tiene su propia suite,
+      # su propia BD efímera y su propio umbral de cobertura.
+      - name: pytest de la plataforma
+        run: docker compose --profile test run --rm --build platform-tests
 
       - name: Limpiar
         if: always()

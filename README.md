@@ -24,6 +24,7 @@ Comparación entre una API deliberadamente vulnerable ([VAmPI](https://github.co
 
 - Docker Desktop (o Docker Engine) con Docker Compose v2
 - Bash y openssl (en Windows, los de Git for Windows sirven)
+- Python 3 (para `scripts/gen-env.py`, `scripts/totp.py` y la demo)
 
 ## Levantar la versión endurecida
 
@@ -40,6 +41,18 @@ El usuario `admin` tiene **MFA obligatorio** (TOTP): agrega `SEED_ADMIN_TOTP_SEC
 ```bash
 curl -k https://localhost:8443/health
 ```
+
+## Plataforma de auditoría (en construcción)
+
+Kotaro está pasando a ser una plataforma para **auditar la API de cualquier persona** y entregarle recomendaciones de hardening y un paquete de protección. Plan y fases en [PLAN-plataforma.md](PLAN-plataforma.md); decisiones en los ADRs 015–019.
+
+```bash
+docker compose up -d --build --wait                  # levanta también la plataforma
+curl -k https://localhost:9443/health                # gateway de la plataforma
+docker compose --profile test run --rm --build platform-tests
+```
+
+Lo construido hasta ahora (la API endurecida y VAmPI) es su **laboratorio de validación**.
 
 ## Respaldos 3-2-1
 
@@ -130,6 +143,7 @@ Antes de cada commit, `pre-commit` busca secretos y claves privadas (`pip instal
 - [docs/hallazgos.md](docs/hallazgos.md): hallazgos de VAmPI mapeados a OWASP y el control que los cierra.
 - [docs/metricas.md](docs/metricas.md): métricas comparadas del antes y el después.
 - [docs/pruebas-estres.md](docs/pruebas-estres.md): pruebas de estrés por módulo, escenarios no esperados (entradas maliciosas, concurrencia) y resiliencia ante caídas.
+- [PLAN-plataforma.md](PLAN-plataforma.md) y [docs/plataforma/amenazas.md](docs/plataforma/amenazas.md): la plataforma de auditoría y su modelo de amenazas.
 - [docs/amenazas.md](docs/amenazas.md): modelo de amenazas STRIDE, con el control y la prueba de cada amenaza y los riesgos residuales.
 - [docs/adr/](docs/adr/README.md): registro de decisiones de arquitectura (ADR).
 - [docs/politicas.md](docs/politicas.md): políticas de acceso, parches y secretos, con roles y cómo se comprueba cada regla.

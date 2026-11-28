@@ -1,5 +1,7 @@
 # Plan paso a paso: Hardening de API REST (proyecto kotaro)
 
+> **Etapa completada.** Este plan (fases 0–6) está terminado. El objetivo actual del proyecto, auditar APIs externas y entregar recomendaciones de hardening, está en [`PLAN-plataforma.md`](PLAN-plataforma.md). Lo construido aquí pasa a ser la base de la plataforma y su laboratorio de validación.
+
 Este plan arranca con la carpeta vacía y avanza en orden: preparación, **base de datos**, **backend**, gateway, auditorías, CI y entrega. Cada paso termina con un **✅ Hecho cuando**, para que sepas si puedes avanzar al siguiente.
 
 ## Enfoque general
