@@ -33,7 +33,7 @@ flowchart LR
 
 | STRIDE | Amenaza | Control | Fase |
 |---|---|---|---|
-| S | Un usuario registra una API **que no es suya** para atacarla | Verificación de propiedad por archivo o DNS, re-verificada antes de cada ejecución; se pierde al cambiar el host (ADR-016) | 3 |
+| S | Un usuario registra una API **que no es suya** para atacarla | Verificación de propiedad por archivo o DNS; se pierde al cambiar el host (ADR-016). La re-verificación antes de cada ejecución llega con el worker | **Fase 3** (6) |
 | S | Suplantar a otro usuario de la plataforma | Autenticación del laboratorio reutilizada: argon2id, JWT corto, refresh con contención automática, MFA | 2 |
 | T | Modificar los proyectos, identidades u hallazgos de otro usuario | RLS por dueño en todas las tablas del proyecto, FK compuestas con `project_id` | 1 |
 | T | Contrato malicioso: bomba YAML, `$ref` a URLs o archivos, documento gigante | Parser seguro sin etiquetas personalizadas, solo `$ref` internos, 5 MB máximo, límite de profundidad | 4 |
@@ -42,7 +42,7 @@ flowchart LR
 | I | **Fuga de las credenciales de prueba** que guardan los usuarios | AES-256-GCM con el id de la identidad como AAD, llave fuera de la BD, solo los últimos 4 caracteres visibles, nunca en logs ni evidencia | 5 |
 | I | La evidencia de un hallazgo expone tokens o datos de la API del usuario | Enmascarado de credenciales y cabeceras sensibles, truncado a 10 KB | 9 |
 | I | El administrador de la plataforma ve el contenido de los proyectos | 403 para el admin en todo contenido de proyecto; solo métricas anónimas | 1, 12 |
-| I | **SSRF**: usar el motor contra la red interna (la BD, metadatos de la nube) | `safe_http`: host exacto verificado, rechazo de IPs privadas, loopback, enlace local y metadatos, conexión fijada a la IP validada, redirecciones validadas | 3 |
+| I | **SSRF**: usar el motor contra la red interna (la BD, metadatos de la nube) | `safe_http`: host exacto verificado, rechazo de IPs privadas, loopback, enlace local y metadatos (también mapeadas en IPv6 y NAT64), conexión fijada a la IP validada, redirecciones validadas, y ninguna otra conexión en `app/` (prueba de lint) | **Fase 3** |
 | I | SSRF a través de ZAP o Nuclei, que no usan `safe_http` | Red `egress` cuya única salida es el proxy de salida con las mismas reglas | 8 |
 | D | Una API del usuario lenta o con respuestas gigantes agota el worker | Tiempos de espera, tamaño máximo de respuesta leído como stream, límite de memoria del worker, ≤ 30 min por ejecución | 3, 6 |
 | D | Lanzar muchas ejecuciones para saturar la plataforma o a un tercero | Una ejecución activa por proyecto (la BD lo garantiza), límites de peticiones por segundo y totales, rate limiting por usuario | 6 |

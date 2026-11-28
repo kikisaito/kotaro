@@ -96,14 +96,52 @@ class SecurityEvent(Base):
     created_at: Mapped[datetime] = mapped_column(TZ, nullable=False, server_default=NOW)
 
 
+class Project(Base):
+    __tablename__ = "projects"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True,
+                                          server_default=text("gen_random_uuid()"))
+    owner_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    base_url: Mapped[str] = mapped_column(Text, nullable=False)
+    host: Mapped[str] = mapped_column(Text, nullable=False)
+    is_lab: Mapped[bool] = mapped_column(nullable=False, server_default=text("false"))
+    verification_code: Mapped[str] = mapped_column(Text, nullable=False)
+    verification_status: Mapped[str] = mapped_column(Text, nullable=False, server_default="pending")
+    verification_method: Mapped[str | None] = mapped_column(Text)
+    verified_at: Mapped[datetime | None] = mapped_column(TZ)
+    verified_host: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(TZ, nullable=False, server_default=NOW)
+    updated_at: Mapped[datetime] = mapped_column(TZ, nullable=False, server_default=NOW)
+
+
 class Run(Base):
-    """Solo lo que la baja de cuenta necesita en la fase 2 (¿hay ejecuciones activas?)."""
+    """Fase 3: lo que necesitan la baja de cuenta y el resumen del proyecto. Se completa en la fase 6."""
 
     __tablename__ = "runs"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(TZ, nullable=False, server_default=NOW)
+    finished_at: Mapped[datetime | None] = mapped_column(TZ)
+
+
+class Finding(Base):
+    """Fase 3: lo que necesita el resumen del proyecto (hallazgos abiertos por severidad)."""
+
+    __tablename__ = "findings"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    severity: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+OPEN_FINDING_STATUSES = ("new", "persistent", "regression")
+ACTIVE_RUN_STATUSES = ("queued", "running")
 
 
 class DailyMetric(Base):

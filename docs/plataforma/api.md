@@ -72,6 +72,48 @@ Base: `https://localhost:9443` (gateway de la plataforma). Este documento crece 
 - Un 401 en cualquier otra ruta: intentar **un** refresh; si también falla, la sesión terminó (puede haberla cortado el sistema por un reuso de token).
 - **Reuso de refresh token**: si dos pestañas refrescan con el mismo token a la vez, la segunda se trata como robo de sesión y se cierran todas. El frontend debe serializar los refrescos.
 
+## Proyectos (fase 3)
+
+| Método y ruta | Cuerpo | Respuesta |
+|---|---|---|
+| `GET /projects` | — | 200 `{items: [Project]}` (solo los del usuario) |
+| `POST /projects` | `name` (1–100), `description` (≤ 500), `base_url` | 201 `Project` en `pending` (exige términos aceptados) |
+| `GET /projects/{id}` | — | 200 `Project` |
+| `PATCH /projects/{id}` | `name`, `description`, `base_url` (cualquiera) | 200 `Project`. **Otro host = verificar de nuevo** |
+| `DELETE /projects/{id}` | `confirm_name` (el nombre exacto) | 204: borra el proyecto y todo su contenido |
+| `GET /projects/{id}/verification` | — | 200 código e instrucciones de cada método |
+| `POST /projects/{id}/verification/check` | `method`: `file`, `dns` o `lab` | 200 `Project` verificado, o 422 `verification_failed` con `reason` y `found` |
+
+```json
+// Project
+{"id": "…", "name": "Mi API", "description": null, "base_url": "https://api.example.com/v1",
+ "host": "api.example.com", "is_lab": false,
+ "verification": {"status": "pending", "method": null, "verified_at": null},
+ "created_at": "…", "updated_at": "…",
+ "summary": {"open_findings": {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0, "total": 0},
+             "last_run": null, "concluded": false}}
+
+// GET /projects/{id}/verification
+{"status": "pending", "code": "Zt3…", "methods": {
+  "file": {"url": "https://api.example.com/.well-known/kotaro-verification.txt", "content": "Zt3…"},
+  "dns":  {"name": "api.example.com", "type": "TXT", "value": "kotaro-verification=Zt3…"},
+  "lab":  {"available": false}}}
+```
+
+**Destinos permitidos** (`destination_not_allowed`, con `reason`): HTTP o HTTPS, sin usuario y contraseña en la URL, sin query ni fragmento, y nunca una IP privada, de loopback, de enlace local o de metadatos de la nube, ni nombres locales (`localhost`, `*.internal`, nombres sin punto…). Solo con el **modo laboratorio** se aceptan los destinos de `KOTARO_LAB_TARGETS`, que quedan marcados `is_lab: true` y se verifican con el método `lab`.
+
+**Causas de una verificación fallida** (`reason`): `file_not_found` (`found`: el estado HTTP), `content_mismatch` (`found`: lo que había), `dns_missing`, `dns_error`, `dns_not_applicable` (el host es una IP), `connection_error`, `timeout`, `tls_error`, `blocked_destination` (`found`: el motivo, por ejemplo `private_address`), `lab_not_allowed`, `lab_project`.
+
+| `code` | Estado | Cuándo |
+|---|---|---|
+| `terms_required` | 409 | Crear un proyecto sin haber aceptado los términos vigentes |
+| `destination_not_allowed` | 422 | La URL base no es un destino permitido |
+| `lab_mismatch` | 422 | Cambiar un proyecto de laboratorio a un destino público, o al revés |
+| `verification_failed` | 422 | La comprobación no encontró el código |
+| `active_runs` | 409 | Borrar un proyecto con una ejecución en curso |
+
+Un proyecto ajeno responde **404**, igual que uno inexistente.
+
 ## Diferencias con el laboratorio
 
 La autenticación es la del laboratorio (`hardened/`), con dos mejoras que salieron de las pruebas de esta fase:

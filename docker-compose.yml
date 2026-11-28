@@ -305,7 +305,9 @@ services:
     depends_on:
       platform-migrate:
         condition: service_completed_successfully
-    networks: [platformnet]
+    # platformegress: salida a internet para verificar la propiedad de las APIs
+    # (archivo en /.well-known/). Toda petición saliente pasa por safe_http.
+    networks: [platformnet, platformegress]
 
   # Motor de auditoría (ADR-017). Misma imagen, otro proceso y otro rol de BD.
   platform-worker:
@@ -580,6 +582,7 @@ networks:
   platformnet:
     internal: true   # BD, API y worker de la plataforma
   platformfront: {}  # solo el gateway de la plataforma (127.0.0.1:9443)
+  platformegress: {} # salida de la API de la plataforma hacia las APIs verificadas
   platformtestnet:
     internal: true
 

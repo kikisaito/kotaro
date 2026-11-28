@@ -1,8 +1,8 @@
 """API de la plataforma de auditoría de Kotaro (PLAN-plataforma.md).
 
 Fase 2: sondas de salud, errores RFC 9457, cabeceras, logs, rate limiting y
-cuentas (registro, sesión, MFA, términos y baja). Proyectos, contratos y
-ejecuciones llegan en las fases siguientes.
+cuentas (registro, sesión, MFA, términos y baja) y, desde la fase 3, proyectos
+y verificación de propiedad. Contratos y ejecuciones llegan después.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from .logging_setup import setup_logging
 from .security.headers import init_security_headers
 from .security.ratelimit import limiter
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 
 def create_app(config: Config | None = None) -> Flask:
@@ -45,10 +45,11 @@ def create_app(config: Config | None = None) -> Flask:
     init_security_headers(app, config.cors_origins)
     limiter.init_app(app)
 
-    from .routes import accounts, mfa
+    from .routes import accounts, mfa, projects
 
     app.register_blueprint(accounts.bp)
     app.register_blueprint(mfa.bp)
+    app.register_blueprint(projects.bp)
 
     @app.get("/health")
     @limiter.exempt

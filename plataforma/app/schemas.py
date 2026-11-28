@@ -111,3 +111,45 @@ class TokensOut(BaseModel):
     refresh_token: str
     token_type: str = "Bearer"
     expires_in: int
+
+
+# --- Proyectos (fase 3) -----------------------------------------------------------------
+
+ProjectName = Annotated[str, StringConstraints(min_length=1, max_length=100, strict=True)]
+Description = Annotated[str, StringConstraints(max_length=500, strict=True)]
+BaseUrl = Annotated[str, StringConstraints(min_length=8, max_length=2048, strict=True)]
+
+
+class ProjectIn(StrictIn):
+    name: ProjectName
+    description: Description | None = None
+    base_url: BaseUrl
+
+    @field_validator("name")
+    @classmethod
+    def _name_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("no puede estar vacío")
+        return value.strip()
+
+
+class ProjectPatch(StrictIn):
+    name: ProjectName | None = None
+    description: Description | None = None
+    base_url: BaseUrl | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _name_not_blank(cls, value):
+        if value is not None and not value.strip():
+            raise ValueError("no puede estar vacío")
+        return value.strip() if value else value
+
+
+class ProjectDeleteIn(StrictIn):
+    # Confirmación escrita del nombre, como en hindama (RF-14).
+    confirm_name: Annotated[str, StringConstraints(min_length=1, max_length=100, strict=True)]
+
+
+class VerificationCheckIn(StrictIn):
+    method: Annotated[str, StringConstraints(pattern=r"^(file|dns|lab)$", strict=True)]
