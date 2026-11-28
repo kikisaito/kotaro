@@ -26,3 +26,9 @@ Las ejecuciones duran minutos: no pueden correr dentro de una petición HTTP. Ha
 - **Redis con `arq`/`SAQ`** (hindama): más piezas y otra fuente de verdad sobre el estado de una ejecución.
 - **Celery**: mucho más de lo necesario.
 - **Hilos dentro de la API**: una ejecución larga bloquearía a Gunicorn y moriría con cada reinicio.
+
+## Nota de implementación (fase 6)
+
+- El progreso por SSE lee la fila de `runs` cada segundo en lugar de usar `LISTEN/NOTIFY`: con el volumen previsto la diferencia no se nota, y no hace falta una conexión dedicada por cliente. Si hiciera falta, la interfaz del stream no cambia.
+- Una conexión SSE dura como mucho 5 minutos (el cliente reconecta) para no ocupar indefinidamente uno de los hilos de Gunicorn.
+- La cancelación se consulta como mucho cada 0,5 s y antes de cada petición: el worker para en la siguiente petición, muy por debajo de los 5 s del requisito.

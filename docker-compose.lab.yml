@@ -19,7 +19,7 @@ services:
 
   platform-worker:
     environment: *lab
-    networks: [platformnet, frontend, vampilab]
+    networks: [platformnet, platformegress, frontend, vampilab]
 
 networks:
   vampilab:

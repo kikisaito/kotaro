@@ -415,8 +415,15 @@ def test_deleting_an_account_removes_its_projects_but_not_the_metrics(owner_engi
     metric = _sql(worker_engine, "INSERT INTO platform.finding_metrics (week, module, owasp_category, severity) "
                                  "VALUES (date_trunc('week', now())::date, 'configuration', 'API8:2023', 'medium') "
                                  "RETURNING id").scalar_one()
-    f = _finding(worker_engine, pid, _anonymous(app_engine, owner, pid), run)
+    anon = _anonymous(app_engine, owner, pid)
+    f = _finding(worker_engine, pid, anon, run)
     _sql(worker_engine, "UPDATE platform.findings SET metric_id = :m WHERE id = :f", {"m": metric, "f": f})
+    # Un resultado y una ocurrencia que referencian la identidad, la ejecución y el
+    # hallazgo: la cascada debe borrarlos en cualquier orden (fallo real de la fase 6).
+    _sql(worker_engine, "INSERT INTO platform.results (project_id, run_id, module, identity_id, verdict) "
+                        "VALUES (:p, :r, 'configuration', :i, 'fail')", {"p": pid, "r": run, "i": anon})
+    _sql(worker_engine, "INSERT INTO platform.finding_occurrences (project_id, finding_id, run_id, severity, evidence) "
+                        "VALUES (:p, :f, :r, 'medium', '{}')", {"p": pid, "f": f, "r": run})
 
     _sql(owner_engine, "DELETE FROM platform.users WHERE id = :u", {"u": owner})
 

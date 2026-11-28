@@ -182,6 +182,34 @@ Un proyecto ajeno responde **404**, igual que uno inexistente.
 - **Descubrimiento**: solo GET de listado (operaciones sin parámetros que tienen un detalle `<listado>/{param}` con parámetro de recurso), como cada identidad activa. Un objeto que ven **varias** identidades no se asigna a ninguna: queda en `ambiguous` para que el usuario decida (puede ser justamente un BOLA en el listado). Máximo 100 peticiones por descubrimiento.
 - `code`: `anonymous_identity` (la anónima no se edita ni se borra, ni es dueña de recursos), `identity_name_taken`, `invalid_login_operation`, `invalid_test_operation`, `no_test_operation`, `resource_taken`, `nothing_to_discover`, `credential_unreadable`.
 
+## Ejecuciones (fase 6)
+
+| Método y ruta | Cuerpo | Respuesta |
+|---|---|---|
+| `POST /projects/{id}/runs` | `modules` (lista), `limits` (`rps` 0,5–20, por defecto 5; `max_requests` ≤ 5 000, por defecto 1 000; `max_minutes` ≤ 30, por defecto 15), `confirm_risk` | 201 `Run` en `queued` |
+| `GET /projects/{id}/runs` | — | 200 `{items: [Run], available_modules: [{name, risky}]}` |
+| `GET /projects/{id}/runs/{n}` | — | 200 `Run` |
+| `GET /projects/{id}/runs/{n}/events` | — | 200 `text/event-stream`: eventos `progress` (el `Run` cuando cambia), `end` y, a los 5 min, `reconnect` |
+| `POST /projects/{id}/runs/{n}/cancel` | — | 200 `Run`: en cola se cancela al instante; en curso, el worker se detiene en la siguiente petición |
+| `POST /projects/{id}/runs/{n}/repeat` | — | 201 `Run` con la misma configuración (`repeat_of`) |
+
+```json
+// Run
+{"number": 3, "status": "running", "end_reason": null,
+ "config": {"modules": ["configuration"], "limits": {"rps": 5, "max_requests": 1000, "max_minutes": 15},
+            "confirmed_risk": false},
+ "created_at": "…", "started_at": "…", "finished_at": null, "cancel_requested": false,
+ "progress": {"requests_sent": 12, "current_module": "configuration", "cells_planned": 40, "cells_evaluated": 9,
+              "percent": 22},
+ "repeat_of": null}
+```
+
+- **Estados**: `queued` → `running` → `completed` (`normal` o `limit_reached`), `cancelled` (`cancelled_by_user` o `verification_invalid`) o `failed` (`worker_lost`, `lost_in_queue` o `error`).
+- **Una ejecución activa por proyecto** (`run_active`). Exige el proyecto verificado (`project_not_verified`); antes de empezar, el worker **vuelve a comprobar** la verificación y, si ya no vale, cancela y deja el proyecto en `pending`.
+- **Módulos de riesgo** (`risky`): exigen `confirm_risk: true` en cada ejecución (`risk_confirmation_required`). Módulos desconocidos: `unknown_modules` con `available`.
+- **Módulos disponibles en la fase 6**: `configuration` (piloto: cabeceras de seguridad y banner). Los demás llegan en la fase 7. Lo detectado se convierte en hallazgos en la fase 9.
+- **Para el frontend**: abrir el SSE al crear la ejecución y reconectar con `reconnect`; si la conexión se corta, `GET /runs/{n}` da el mismo estado.
+
 ## Diferencias con el laboratorio
 
 La autenticación es la del laboratorio (`hardened/`), con dos mejoras que salieron de las pruebas de esta fase:

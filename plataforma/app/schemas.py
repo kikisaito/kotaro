@@ -283,3 +283,21 @@ class ResourcePatch(StrictIn):
 
 class DiscoverIn(StrictIn):
     pass
+
+
+# --- Ejecuciones (fase 6) ----------------------------------------------------------------
+
+class LimitsIn(StrictIn):
+    """Límites por ejecución (RF-47 de hindama)."""
+
+    rps: float = Field(default=5, ge=0.5, le=20)
+    max_requests: int = Field(default=1000, ge=1, le=5000)
+    max_minutes: int = Field(default=15, ge=1, le=30)
+
+
+class RunIn(StrictIn):
+    modules: list[Annotated[str, StringConstraints(pattern=r"^[a-z_]{1,40}$", strict=True)]] = Field(
+        min_length=1, max_length=10)
+    limits: LimitsIn = Field(default_factory=LimitsIn)
+    # Módulos de riesgo medio o alto: hay que confirmarlo en cada ejecución (RF-46).
+    confirm_risk: bool = False

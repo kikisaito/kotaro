@@ -117,16 +117,30 @@ class Project(Base):
 
 
 class Run(Base):
-    """Fase 3: lo que necesitan la baja de cuenta y el resumen del proyecto. Se completa en la fase 6."""
+    """Una ejecución: también es la cola del motor (ADR-017)."""
 
     __tablename__ = "runs"
 
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True,
+                                          server_default=text("gen_random_uuid()"))
     project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
-    number: Mapped[int] = mapped_column(Integer, nullable=False)
-    status: Mapped[str] = mapped_column(Text, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(TZ, nullable=False, server_default=NOW)
+    number: Mapped[int] = mapped_column(Integer, nullable=False, server_default=FetchedValue())
+    contract_version_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    source_run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="queued")
+    end_reason: Mapped[str | None] = mapped_column(Text)
+    config: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    claimed_by: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime | None] = mapped_column(TZ)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(TZ)
+    cancel_requested_at: Mapped[datetime | None] = mapped_column(TZ)
     finished_at: Mapped[datetime | None] = mapped_column(TZ)
+    requests_sent: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    current_module: Mapped[str | None] = mapped_column(Text)
+    cells_planned: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    cells_evaluated: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(TZ, nullable=False, server_default=NOW)
 
 
 class Finding(Base):
