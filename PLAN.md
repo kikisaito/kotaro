@@ -414,8 +414,8 @@ Eventos mínimos: `login_failed`, `login_locked`, `access_denied` (403/404 por p
 
 ## Fase 3: Gateway Nginx con TLS (día 4)
 
-1. Genera certificados con `mkcert localhost` y guárdalos en `nginx/certs/` (ignorados por git).
-2. `nginx.conf`:
+1. Genera el certificado con `bash nginx/gen-dev-cert.sh` (openssl, autofirmado, con SAN `localhost` y `127.0.0.1`) o con `mkcert` si lo tienes. Queda en `nginx/certs/`, ignorado por git. El mismo script sirve en el CI con `bash nginx/gen-dev-cert.sh 1`.
+2. [`nginx.conf`](nginx/nginx.conf), con la imagen `nginxinc/nginx-unprivileged` (sin root, sistema de archivos de solo lectura):
    - `listen 8443 ssl;` como **único puerto publicado**. No hay redirección HTTP→HTTPS: no hay puerto HTTP que redirigir (y en Windows el 80 suele estar ocupado). Documenta en el reporte que, en producción, se publicaría el 80 solo para redirigir al 443.
    - `client_max_body_size 16k;`
    - `limit_req_zone $binary_remote_addr zone=api:10m rate=10r/s;` y una zona más estricta para `/users/v1/login`.
@@ -423,8 +423,10 @@ Eventos mínimos: `login_failed`, `login_locked`, `access_denied` (403/404 por p
    - **HSTS con `max-age=300` y sin `includeSubDomains` en local**: el navegador aplica HSTS a todo `localhost`, en cualquier puerto, y rompería tus otros proyectos locales en HTTP. En el reporte, indica el valor de producción (`max-age=31536000; includeSubDomains`).
    - `server_tokens off;`
    - `proxy_set_header X-Forwarded-For $remote_addr;`: Nginx **sobrescribe** la cabecera en lugar de añadir a la que mande el cliente, y la app usa `ProxyFix(x_for=1)`. Así nadie falsifica su IP desde fuera.
-   - Páginas de error propias en JSON para 413, 429 y 502 (`error_page`), para que Nginx no devuelva su HTML por defecto.
-3. Solo Nginx publica un puerto. La API y la BD quedan en la red interna de Docker.
+   - Páginas de error propias en JSON para 400, 404, 405, 413, 429 y 5xx (`error_page`), para que Nginx no devuelva su HTML por defecto. Ojo: un `add_header` dentro de una `location` anula todas las cabeceras heredadas del `server`, así que esas `location` no llevan ninguno.
+   - TLS 1.2 y 1.3 con el perfil "intermediate" de Mozilla; TLS 1.0/1.1 y los cifrados CBC se rechazan. HTTP plano al 8443 recibe un 301 a HTTPS (código 497).
+   - Oculta las cabeceras de seguridad que manda la app (`proxy_hide_header`) para no duplicarlas, y pasa su `$request_id` en `X-Request-ID`: el mismo id aparece en el log de Nginx, en el de la app y en la respuesta.
+3. Solo Nginx publica un puerto, y solo en `127.0.0.1:8443`. La API y la BD quedan en la red interna `backend`.
 
 ✅ **Hecho cuando**: `curl -kI https://localhost:8443/health` muestra todas las cabeceras y no aparece la versión de Nginx.
 

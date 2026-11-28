@@ -29,6 +29,9 @@ def init_security_headers(app: Flask, cors_origins: tuple[str, ...]) -> None:
     def _security_headers(response):
         for name, value in SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
+        if cors_origins:
+            # La respuesta cambia según el Origin: ningún caché debe mezclarlas.
+            response.vary.add("Origin")
         return response
 
     # CORS con lista blanca: solo los orígenes de CORS_ORIGINS reciben
@@ -40,6 +43,8 @@ def init_security_headers(app: Flask, cors_origins: tuple[str, ...]) -> None:
             app,
             origins=list(cors_origins),
             supports_credentials=False,
+            # Solo responde con cabeceras CORS si la petición trae Origin.
+            always_send=False,
             methods=["GET", "POST", "PUT", "DELETE"],
             allow_headers=["Authorization", "Content-Type"],
             expose_headers=["X-Request-ID", "Retry-After"],

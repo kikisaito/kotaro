@@ -12,6 +12,7 @@ queda en el log, enlazado por el request_id.
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 
 from flask import Flask, g, jsonify, request
@@ -45,9 +46,16 @@ class ApiError(Exception):
         self.headers = headers or {}
 
 
+_REQUEST_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+
+
 def request_id() -> str:
+    """Id de la petición. Reutiliza el que genera Nginx ($request_id), para
+    correlacionar el log de Nginx, el de la app y la respuesta. Nginx
+    sobrescribe siempre la cabecera, así que un cliente no puede fijarla."""
     if "request_id" not in g:
-        g.request_id = uuid.uuid4().hex
+        incoming = request.headers.get("X-Request-ID", "")
+        g.request_id = incoming if _REQUEST_ID_RE.fullmatch(incoming) else uuid.uuid4().hex
     return g.request_id
 
 

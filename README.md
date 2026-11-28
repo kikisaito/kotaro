@@ -1,3 +1,58 @@
 # kotaro: Hardening de API REST
 
-Ver [PLAN.md](PLAN.md) para el plan paso a paso.
+Comparación entre una API deliberadamente vulnerable ([VAmPI](https://github.com/erev0s/VAmPI)) y una versión endurecida propia que expone los mismos endpoints. Las mismas pruebas (Newman, k6, ZAP) corren contra ambas; solo cambia la URL base.
+
+```
+            ┌──────────────────────────┐
+ Pruebas ──▶│ VAmPI vulnerable :5000   │  (SQLite interno, sin tocar)
+ (Newman,   └──────────────────────────┘
+  k6, ZAP)  ┌──────────┐   ┌─────────────────────┐   ┌──────────────┐
+         ──▶│ Nginx    │──▶│ API endurecida      │──▶│ PostgreSQL   │
+            │ :8443 TLS│   │ Flask + Gunicorn    │   │ (red interna)│
+            └──────────┘   └─────────────────────┘   └──────────────┘
+```
+
+## Requisitos
+
+- Docker Desktop (o Docker Engine) con Docker Compose v2
+- Bash y openssl (en Windows, los de Git for Windows sirven)
+
+## Levantar la versión endurecida
+
+```bash
+cp .env.example .env          # y reemplaza TODOS los valores (ver comentarios)
+bash nginx/gen-dev-cert.sh    # certificado TLS local (o usa mkcert)
+docker compose up -d --build --wait && docker compose run --rm seed
+```
+
+La API queda en `https://localhost:8443` (certificado autofirmado: usa `curl -k`).
+
+```bash
+curl -k https://localhost:8443/health
+```
+
+## Levantar la versión vulnerable (línea base)
+
+```bash
+docker compose -f vulnerable/docker-compose.yml up -d
+curl http://localhost:5000/createdb
+```
+
+## Documentación
+
+- [PLAN.md](PLAN.md): el plan paso a paso, con criterios de "hecho".
+- [docs/inventario.md](docs/inventario.md): endpoints de VAmPI, riesgos verificados y contrato compartido.
+- [docs/esquema.md](docs/esquema.md): esquema de la BD, roles y decisiones de diseño.
+
+## Controles implementados (OWASP API Security Top 10, 2023)
+
+| Riesgo | Control | Dónde |
+|---|---|---|
+| API1 BOLA | Verificación de propiedad en la API (403 en usuarios, 404 uniforme en libros) y Row-Level Security en la BD | `routes/users.py`, `routes/books.py`, `01_init.sql` |
+| API2 Autenticación rota | argon2id, JWT HS256 de 15 min con algoritmo fijo, refresh rotatorio con detección de reuso, tokens invalidados al cambiar la contraseña | `security/tokens.py`, `routes/auth.py` |
+| API3 Exposición / mass assignment | `extra="forbid"` en la entrada, esquemas de salida con lista blanca, `_debug` eliminado, la API no puede escribir `role` | `schemas.py`, permisos por columna |
+| API4 Consumo de recursos | Rate limiting en Nginx y en la app (5/min login por IP y por username, 100/min global), bloqueo progresivo, límite de body, paginación | `nginx.conf`, `security/ratelimit.py` |
+| API5 Autorización por función | `@require_admin` con el rol leído de la BD | `security/decorators.py` |
+| API8 Configuración insegura | TLS 1.2+, HSTS, CSP, CORS con lista blanca, errores JSON genéricos, sin versiones expuestas, contenedores sin root ni capacidades | `nginx.conf`, `security/headers.py`, `errors.py` |
+| API8 Inyección (SQLi) | Solo ORM y consultas parametrizadas; usuario de BD sin DDL | `db.py`, `models.py` |
+| API9 Inventario | Inventario documentado; `/createdb` y `_debug` no existen | `docs/inventario.md` |
