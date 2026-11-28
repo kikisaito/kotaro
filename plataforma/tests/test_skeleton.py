@@ -119,7 +119,7 @@ def test_schema_belongs_to_the_owner(owner_engine):
 
 def test_migrations_are_applied(owner_engine):
     with owner_engine.connect() as conn:
-        assert conn.execute(text("SELECT version_num FROM platform.alembic_version")).scalar_one() == "0001"
+        assert conn.execute(text("SELECT version_num FROM platform.alembic_version")).scalar_one() == "0005"
 
 
 @pytest.mark.parametrize("engine_name, timeout", [("app_engine", "5s"), ("worker_engine", "15s")])
