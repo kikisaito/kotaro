@@ -1,0 +1,121 @@
+# Vector: colector del SIEM. Tres entradas, una salida (Loki).
+#
+#   nginx    <- syslog UDP: cada petición que pasa por el gateway (JSON).
+#   bitacora <- HTTP desde siem-shipper: la bitácora de la BD y sus avisos
+#               de integridad y heartbeat.
+#   alertas  <- webhook de Alertmanager: el historial de alertas también
+#               queda guardado (y se ve en Grafana).
+#
+# Con acknowledgements (sinks de la bitácora y de las alertas), el shipper
+# recibe el 200 solo cuando el evento ya está en Loki: si algo falla por el
+# camino, no avanza su cursor. Syslog
+# por UDP no admite confirmaciones: un log de Nginx se puede perder si Loki
+# cae (las peticiones siguen en los logs del contenedor).
+data_dir: /tmp/vector
+
+api:
+  enabled: true
+  address: 0.0.0.0:8686
+
+sources:
+  nginx:
+    type: syslog
+    mode: udp
+    address: 0.0.0.0:5140
+
+  bitacora:
+    type: http_server
+    address: 0.0.0.0:8080
+    path: /events
+    method: POST
+    framing:
+      method: newline_delimited
+    decoding:
+      codec: json
+
+  alertas:
+    type: http_server
+    address: 0.0.0.0:8081
+    path: /alerts
+    method: POST
+    decoding:
+      codec: json
+
+transforms:
+  nginx_json:
+    type: remap
+    inputs: [nginx]
+    source: |
+      parsed, err = parse_json(.message)
+      if err == null && is_object(parsed) {
+        . = parsed
+      } else {
+        . = {"message": .message, "parse_error": true}
+      }
+      .source = "nginx"
+
+  bitacora_ts:
+    type: remap
+    inputs: [bitacora]
+    source: |
+      # Hora del evento en la BD, no la de llegada.
+      ts, err = parse_timestamp(.time, format: "%+")
+      if err == null { .timestamp = ts }
+      if !exists(.source) || !includes(["bitacora", "siem"], .source) { .source = "desconocido" }
+      if !is_string(.event_type) { .event_type = "desconocido" }
+
+  alertas_split:
+    type: remap
+    inputs: [alertas]
+    source: |
+      # Un mensaje de Alertmanager trae varias alertas: una línea por alerta.
+      alerts = array(.alerts) ?? []
+      . = map_values(alerts) -> |a| {
+        {
+          "source": "alertmanager",
+          "status": a.status,
+          "alertname": a.labels.alertname,
+          "severity": a.labels.severity,
+          "labels": a.labels,
+          "summary": a.annotations.summary,
+          "startsAt": a.startsAt,
+          "endsAt": a.endsAt
+        }
+      }
+
+sinks:
+  loki_nginx:
+    type: loki
+    inputs: [nginx_json]
+    endpoint: http://loki:3100
+    encoding:
+      codec: json
+    labels:
+      source: nginx
+    out_of_order_action: accept
+
+  loki_bitacora:
+    type: loki
+    acknowledgements:
+      enabled: true
+    inputs: [bitacora_ts]
+    endpoint: http://loki:3100
+    encoding:
+      codec: json
+    # Etiquetas de baja cardinalidad: fuente y tipo de evento (enum cerrado).
+    labels:
+      source: "{{ source }}"
+      event_type: "{{ event_type }}"
+    out_of_order_action: accept
+
+  loki_alertas:
+    type: loki
+    acknowledgements:
+      enabled: true
+    inputs: [alertas_split]
+    endpoint: http://loki:3100
+    encoding:
+      codec: json
+    labels:
+      source: alertmanager
+    out_of_order_action: accept

@@ -7,7 +7,7 @@ ISO/IEC 27002:2022 **5.24** (planificación), **5.25** (evaluación de eventos),
 | Fase | Qué se hace | Herramienta |
 |---|---|---|
 | **Preparación** | Este plan, los playbooks, las herramientas probadas y los simulacros periódicos | `scripts/ir/`, sección 6 |
-| **Detección y análisis** | Revisar las alertas, confirmar si es un incidente y clasificarlo | `bash scripts/ir/report.sh [horas]` (código 2 si hay alertas); logs JSON |
+| **Detección y análisis** | Las alertas llegan solas del SIEM; confirmar si es un incidente y clasificarlo | `bash scripts/siem/alerts.sh` (alertas activas, con su playbook); `bash scripts/ir/report.sh [horas]`; Grafana |
 | **Contención** | Cortar el daño sin destruir evidencia | `scripts/ir/revoke-user.sh`, `scripts/ir/block-ip.sh`, `docker compose stop api` |
 | **Erradicación y recuperación** | Eliminar la causa (rotar secretos, corregir y desplegar) y volver a la normalidad | Playbooks; [`respaldos.md`](respaldos.md) para restaurar |
 | **Lecciones aprendidas** | Informe con cronología, causa raíz y acciones; actualizar controles, pruebas y este plan | Plantilla de la sección 7 |
@@ -30,7 +30,8 @@ ISO/IEC 27002:2022 **5.24** (planificación), **5.25** (evaluación de eventos),
 | Bitácora `kotaro.security_events` | Eventos de seguridad, **inmutable** (ni el dueño del esquema puede alterarla): `login_failed`, `login_locked`, `login_success`, `token_reuse`, `token_invalid`, `access_denied`, `rate_limited`, `mfa_*`, `password_changed`, `role_changed`, `user_deleted`, `tokens_revoked` | `scripts/ir/report.sh`; SQL de la sección 5 |
 | Logs JSON de la API | Los mismos eventos más los errores, con `request_id` | `docker compose logs api` |
 | Logs JSON de Nginx | Cada petición con IP real, estado, tiempos y `request_id` | `docker compose logs nginx` |
-| Reglas de alerta de `report.sh` | Reuso de tokens; ≥ 10 fallos desde una IP; ≥ 5 IPs contra una cuenta; ≥ 3 eventos sobre un admin; ≥ 3 cuentas bloqueadas; ≥ 50 activaciones del rate limiting | Código de salida 2 → programable con cron |
+| **SIEM** (Vector → Loki → Alertmanager, [ADR-013](adr/013-siem-loki-vector-alertmanager.md)) | Copia externa de la bitácora y de los logs de Nginx; 11 reglas evaluadas cada 15 s: las de `report.sh` más integridad de la bitácora, SIEM sin datos, escaneo y errores 5xx. Cada alerta indica su playbook | `bash scripts/siem/alerts.sh` (código 2 si hay críticas o altas); Grafana (`--profile siem-ui`) |
+| Reglas de alerta de `report.sh` | Reuso de tokens; ≥ 10 fallos desde una IP; ≥ 5 IPs contra una cuenta; ≥ 3 eventos sobre un admin; ≥ 3 cuentas bloqueadas; ≥ 50 activaciones del rate limiting | Código de salida 2; útil sin el SIEM y para el análisis detallado |
 
 El `request_id` es el mismo en Nginx, en la API y en la respuesta al cliente: permite seguir una petición de punta a punta.
 
@@ -85,6 +86,16 @@ El `request_id` es el mismo en Nginx, en la API y en la respuesta al cliente: pe
 2. **Recuperar**: procedimiento de [`respaldos.md`](respaldos.md#5-procedimiento-de-restauración-incidente-real): elegir el respaldo, verificarlo con `restore-test.sh` y restaurar.
 3. Registrar qué datos se perdieron entre el respaldo y el incidente (RPO real).
 
+### PB-7 · Manipulación de la bitácora — Crítica
+
+**Señal**: alerta `IntegridadDeLaBitacora` (motivo `triggers_disabled`, `events_deleted`, `events_modified` o `log_rewound`).
+**Contexto**: alguien con permisos de dueño sobre la BD intenta borrar sus huellas. La copia del SIEM (Loki) conserva los eventos tal como eran.
+
+1. **No tocar la BD** más que para contener. Exportar ya la copia del SIEM del periodo (es la evidencia válida) y la lista de ids que reporta la alerta.
+2. **Contener**: reactivar los triggers (`ALTER TABLE kotaro.security_events ENABLE TRIGGER USER`) y rotar la contraseña de `kotaro_owner` y de cualquier rol con acceso (PB-4). Revisar quién se conectó como owner (`pg_stat_activity`, logs de la BD).
+3. **Analizar**: comparar la copia de Loki con la BD para saber qué se quiso ocultar, y tratar eso como un incidente aparte (PB-1, PB-3…).
+4. **Recuperar**: si faltan datos de negocio, restaurar desde el respaldo (PB-5).
+
 ### PB-6 · Vulnerabilidad en una dependencia o imagen — según severidad
 
 **Señal**: `pip-audit` o Trivy fallan en el CI.
@@ -100,6 +111,7 @@ Aplicar los plazos de la [política de parches](politicas.md#2-política-de-gest
   \copy (SELECT * FROM kotaro.security_events WHERE created_at BETWEEN '<desde>' AND '<hasta>' ORDER BY id) TO 'eventos.csv' CSV HEADER
   ```
 
+- La copia de la bitácora en el SIEM (Loki) es evidencia independiente de la BD: exportarla con `logcli` o desde Grafana (*Explore → Download*) y compararla con la BD.
 - La bitácora se purga a los **180 días** ([política de retención](politicas.md#4-política-de-retención-de-datos)): con un incidente abierto, exportar sus eventos antes de ese plazo.
 - Calcular el SHA-256 de cada archivo de evidencia y anotarlo en el informe (cadena de custodia).
 

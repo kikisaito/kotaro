@@ -53,7 +53,7 @@ El proyecto lo mantiene hoy una sola persona, que asume todos los roles. Se sepa
 | Media | 30 días | — |
 | Baja | En la siguiente actualización planificada | — |
 
-Si no hay corrección disponible, el responsable de seguridad documenta el riesgo, la mitigación temporal y la fecha de revisión. **Excepciones**: solo por escrito (en `docs/cumplimiento.md`), con fecha de vencimiento; hoy no hay ninguna.
+Si no hay corrección disponible, el responsable de seguridad documenta el riesgo, la mitigación temporal y la fecha de revisión. **Excepciones**: solo por escrito (en `docs/cumplimiento.md`), con fecha de vencimiento. Vigentes: 3 en imágenes de terceros del SIEM, sin corrección publicada, que vencen el 2026-12-05 ([`cumplimiento.md`](cumplimiento.md#12-implementado-siem-prioridad-7), `siem/trivyignore.yaml`).
 
 ## 3. Política de secretos y llaves criptográficas
 
@@ -82,7 +82,8 @@ Si no hay corrección disponible, el responsable de seguridad documenta el riesg
 | Bitácora `security_events` (incluye IPs) | **180 días** (mínimo, exigido por la BD) | `kotaro.purge_security_events()` vía `scripts/maintenance.sh` (cron diario); cada purga queda registrada (`events_purged`) | `test_retention.py` (16 pruebas) |
 | Refresh tokens | Hasta 7 días después de vencer | `purge_expired_refresh_tokens()` en el mismo script | `01_init.sql` §6.6 |
 | Respaldos | 7 copias (local y externo) | Rotación automática del servicio `backup` | [`respaldos.md`](respaldos.md) |
-| Logs de los contenedores | Hasta que se recrea el contenedor | Docker | — (para conservarlos: SIEM, prioridad 7) |
+| Logs de los contenedores | Hasta que se recrea el contenedor | Docker | — |
+| Copia en el SIEM (bitácora, logs de Nginx, alertas) | **180 días**, igual que la bitácora | Compactador de Loki (`retention_period`) | `siem/loki.yaml` |
 | Cuentas y libros | Mientras exista la cuenta | `DELETE /users/v1/{username}` (admin); sus eventos quedan sin `user_id` | `test_functional.py` |
 
 | Regla | Comprobación |
@@ -99,3 +100,4 @@ El responsable de seguridad las revisa **cada 6 meses** o después de un inciden
 |---|---|
 | 2026-11-28 | Versión inicial |
 | 2026-11-28 | Política de retención de datos (sección 4) |
+| 2026-11-28 | Retención de la copia del SIEM; primeras excepciones a la política de parches |

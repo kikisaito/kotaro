@@ -16,6 +16,12 @@ flowchart LR
       O[Operador<br/>kotaro_owner, scripts/ir] --> D
     end
     B -- "age + rclone" --> X[(Sitio externo)]
+    subgraph siem [Red interna siem]
+      V[Vector] --> L[(Loki + reglas)] --> M[Alertmanager]
+    end
+    N -- syslog --> V
+    S[siem-shipper<br/>kotaro_siem] -- "SELECT" --> D
+    S --> V
     G[GitHub / CI] -. "imágenes y código" .-> host
 ```
 
@@ -26,6 +32,7 @@ flowchart LR
 | F3 | API → BD | SQL como `kotaro_app` | La API puede tener un bug o una inyección: la BD limita lo que puede hacer (privilegios por columna, RLS, triggers) |
 | F4 | Servidor → sitio externo | Respaldos | El sitio externo no es confiable: recibe solo datos cifrados |
 | F5 | Repositorio y CI → servidor | Código, dependencias, imágenes | Una dependencia puede ser vulnerable o maliciosa |
+| F6 | BD → SIEM | Copia de la bitácora | El SIEM no confía en la BD: verifica su integridad y conserva su propia copia |
 
 **Activos**: credenciales (hashes, secretos TOTP), sesiones (JWT, refresh tokens), libros y sus secretos, la bitácora (evidencia y datos personales: IPs), los respaldos, y los secretos del sistema (`JWT_SECRET`, `DATA_ENCRYPTION_KEY`, llave de age, contraseñas de la BD).
 
@@ -60,8 +67,8 @@ Estado: ✅ mitigada y probada · 🟡 mitigada en parte (riesgo residual docume
 
 | Amenaza | Control | Prueba / evidencia | Estado |
 |---|---|---|---|
-| Un usuario o admin niega haber hecho algo | Bitácora inmutable con usuario, IP, ruta y hora; `request_id` igual en Nginx, API y respuesta | `test_security_limits.py`, logs JSON | ✅ |
-| El operador borra evidencia | Ni `kotaro_owner` puede editar la bitácora; la purga deja un evento `events_purged` con quién y cuánto | `test_retention.py` | 🟡 el owner es dueño del esquema: podría quitar el trigger. Lo detectaría la revisión de `pg_trigger`; mitigación completa: enviar la bitácora a un SIEM externo (prioridad 7) |
+| Un usuario o admin niega haber hecho algo | Bitácora inmutable con usuario, IP, ruta y hora, copiada al SIEM; `request_id` igual en Nginx, API y respuesta | `test_security_limits.py`, logs JSON | ✅ |
+| El operador borra evidencia | Ni `kotaro_owner` puede editar la bitácora; la purga deja un evento `events_purged`. Si desactiva los triggers y borra o edita eventos, el SIEM lo detecta (alerta crítica) y su copia conserva los originales | `test_retention.py`, `test_siem_shipper.py`, `scripts/siem/test-alerts.sh` | ✅ |
 
 ### I · Divulgación de información (Information disclosure)
 
@@ -79,10 +86,11 @@ Estado: ✅ mitigada y probada · 🟡 mitigada en parte (riesgo residual docume
 | Amenaza | Control | Prueba / evidencia | Estado |
 |---|---|---|---|
 | Inundar la API desde una IP | Nginx 10 r/s por IP; Flask-Limiter; body ≤ 16 KB; paginación con tamaño máximo | `audits/stress.sh`, [`pruebas-estres.md`](pruebas-estres.md) | ✅ |
-| Saturar el login (argon2 es costoso) desde muchas IPs | Límite por username y bloqueo de cuenta | Hallazgo C1 de [`pruebas-estres.md`](pruebas-estres.md) | 🟡 falta un límite global de logins por segundo |
+| Saturar el login (argon2 es costoso) desde muchas IPs | Límite por username y bloqueo de cuenta; alerta `AtaqueDistribuido` en el SIEM | Hallazgo C1 de [`pruebas-estres.md`](pruebas-estres.md) | 🟡 falta un límite global de logins por segundo |
 | Bloquear la cuenta de la víctima a propósito | El bloqueo es temporal (máx. 15 min) | Simulacro SIM-2026-002 (L4) | 🟡 riesgo aceptado; mitigación futura: CAPTCHA o MFA tras varios fallos |
 | Payloads patológicos (ReDoS, NUL, JSON enorme) | Validación con Pydantic sin regex propias, validador de NUL, límites de tamaño | `test_unexpected.py` | ✅ |
 | Caída de la BD | 503 con `Retry-After`, `/health/ready`, respaldo restaurable | `audits/resilience.sh` | ✅ |
+| Cegar la detección (tumbar el colector o el shipper) | Alerta `SIEMSinDatos` si falta el heartbeat 2 min; el shipper reintenta sin perder eventos (cursor en disco) | `test_siem_shipper.py` | ✅ |
 
 ### E · Elevación de privilegios (Elevation of privilege)
 
@@ -100,6 +108,6 @@ Estado: ✅ mitigada y probada · 🟡 mitigada en parte (riesgo residual docume
 | R1 | El access token de un atacante sobrevive hasta 15 min a la detección de un reuso | Mitigado por la respuesta humana (`revoke-user.sh`, MTTR 3 s en el simulacro) | Mejora pendiente: contención automática |
 | R2 | El login se satura con un ataque distribuido (C1) | Aceptado para un solo servidor | Límite global en Nginx y más capacidad |
 | R3 | El bloqueo de cuenta deja fuera al dueño | Aceptado: es temporal | CAPTCHA o MFA tras varios fallos |
-| R4 | El owner podría quitar el trigger de la bitácora | Aceptado: es el administrador del esquema | SIEM externo (prioridad 7) |
+| R4 | ~~El owner podría quitar el trigger de la bitácora~~ | **Mitigado** con el SIEM ([ADR-013](adr/013-siem-loki-vector-alertmanager.md)): detección en ≤ 30 s y copia externa | Residual: root en el host podría borrar también Loki → enviar a un SIEM en otra máquina |
 | R5 | Sin firma ni SBOM de las imágenes | Aceptado para el alcance actual | Cosign + SBOM de Trivy en el CI |
 | R6 | El rate limiting vive en memoria: un solo worker y se reinicia con la API | Aceptado para el alcance actual ([ADR-012](adr/012-rate-limiting-en-memoria.md)) | Redis si se escala a varios workers |

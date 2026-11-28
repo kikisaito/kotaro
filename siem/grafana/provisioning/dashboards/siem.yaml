@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: kotaro
+    folder: kotaro
+    type: file
+    allowUiUpdates: false
+    disableDeletion: true
+    options:
+      path: /var/lib/grafana-dashboards

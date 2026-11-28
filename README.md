@@ -11,7 +11,13 @@ Comparación entre una API deliberadamente vulnerable ([VAmPI](https://github.co
   k6, ZAP)  ┌──────────┐   ┌─────────────────────┐   ┌──────────────┐
          ──▶│ Nginx    │──▶│ API endurecida      │──▶│ PostgreSQL   │
             │ :8443 TLS│   │ Flask + Gunicorn    │   │ (red interna)│
-            └──────────┘   └─────────────────────┘   └──────────────┘
+            └────┬─────┘   └─────────────────────┘   └──────┬───────┘
+                 │ syslog                       bitácora    │ siem-shipper
+                 ▼                                          ▼
+            ┌───────────────────────────────────────────────────────┐
+            │ SIEM: Vector ─▶ Loki (+ reglas) ─▶ Alertmanager       │
+            │       Grafana opcional en :3000                       │
+            └───────────────────────────────────────────────────────┘
 ```
 
 ## Requisitos
@@ -54,6 +60,18 @@ bash scripts/ir/block-ip.sh <ip> "motivo"        # contención: bloquea una IP e
 ```
 
 Plan, playbooks y simulacros en [docs/respuesta-incidentes.md](docs/respuesta-incidentes.md).
+
+## SIEM
+
+Se levanta con el resto del stack (`docker compose up`). Copia la bitácora de la BD y los logs de Nginx fuera de la BD, evalúa 11 reglas de alerta cada 15 s y vigila que nadie manipule la bitácora.
+
+```bash
+bash scripts/siem/alerts.sh                         # alertas activas, con su playbook (código 2 si hay críticas o altas)
+bash scripts/siem/test-alerts.sh                    # ataques reales y comprobación de que cada alerta llega (lo corre el CI)
+docker compose --profile siem-ui up -d grafana      # panel en http://127.0.0.1:3000 (admin / GRAFANA_ADMIN_PASSWORD)
+```
+
+En una BD creada antes de esta versión: `bash scripts/siem-role.sh` (crea el rol de solo lectura `kotaro_siem`). Diseño en [ADR-013](docs/adr/013-siem-loki-vector-alertmanager.md).
 
 ## Mantenimiento
 

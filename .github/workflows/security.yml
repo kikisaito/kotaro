@@ -102,6 +102,20 @@ jobs:
             echo "::endgroup::"
           done
 
+      # Imágenes de terceros que también se despliegan (SIEM). Las excepciones
+      # sin corrección publicada viven en siem/trivyignore.yaml, acotadas por
+      # binario y con fecha de vencimiento (política de parches).
+      - name: Vulnerabilidades de las imágenes del SIEM
+        run: |
+          for img in grafana/loki:3.7.10 timberio/vector:0.62.0-alpine prom/alertmanager:v0.35.0 grafana/grafana:12.4.16; do
+            echo "::group::$img"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$PWD/siem/trivyignore.yaml:/ignore.yaml:ro" aquasec/trivy:0.76.2 \
+              image --quiet --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+                --ignorefile /ignore.yaml --exit-code 1 "$img"
+            echo "::endgroup::"
+          done
+
       - name: Configuración insegura (Dockerfile)
         run: |
           docker run --rm -v "$PWD:/repo:ro" aquasec/trivy:0.76.2 \
@@ -162,6 +176,12 @@ jobs:
 
       - name: Verificar resultados
         run: python3 audits/check.py after newman k6 semgrep zap
+
+      # ISO 27002 8.16: ataques reales (robo de sesión, fuerza bruta,
+      # manipulación de la bitácora) y cada alerta debe llegar a Alertmanager.
+      # Después de las auditorías: los ataques bloquean cuentas del seed.
+      - name: SIEM - las alertas se disparan
+        run: bash scripts/siem/test-alerts.sh
 
       # ISO 27002 8.13: un respaldo que nunca se restauró no está probado.
       - name: Respaldo cifrado (3-2-1) y restauración verificada

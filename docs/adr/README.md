@@ -18,5 +18,6 @@ Una ADR no se edita para cambiar la decisión: se escribe una nueva que la **ree
 | [010](010-cifrado-de-aplicacion.md) | Cifrado de aplicación con AES-256-GCM para los secretos | Aceptada |
 | [011](011-retencion-de-la-bitacora.md) | Retención de la bitácora: 180 días y purga controlada | Aceptada |
 | [012](012-rate-limiting-en-memoria.md) | Rate limiting en memoria con un solo worker | Aceptada |
+| [013](013-siem-loki-vector-alertmanager.md) | SIEM con Vector, Loki y Alertmanager, y copia externa de la bitácora | Aceptada |
 
 Plantilla: copiar cualquiera, con las secciones Contexto, Decisión, Consecuencias y Alternativas descartadas.

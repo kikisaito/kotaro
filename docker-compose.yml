@@ -7,7 +7,7 @@
 #   curl -k https://localhost:8443/health
 #
 # Orden de arranque: db (sana) -> migrate (termina bien) -> api (sana) -> nginx.
-# Solo nginx publica un puerto (127.0.0.1:8443).
+# Solo nginx publica un puerto (127.0.0.1:8443); Grafana, opcional, el 3000.
 name: kotaro
 
 x-hardening: &hardening
@@ -30,12 +30,14 @@ services:
       OWNER_DB_PASSWORD: ${OWNER_DB_PASSWORD:?falta OWNER_DB_PASSWORD en .env}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?falta APP_DB_PASSWORD en .env}
       BACKUP_DB_PASSWORD: ${BACKUP_DB_PASSWORD:?falta BACKUP_DB_PASSWORD en .env}
+      SIEM_DB_PASSWORD: ${SIEM_DB_PASSWORD:?falta SIEM_DB_PASSWORD en .env}
       # SCRAM también para conexiones locales: nada de "trust".
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./hardened/db/01_init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
       - ./hardened/db/02_backup_role.sql:/docker-entrypoint-initdb.d/02_backup_role.sql:ro
+      - ./hardened/db/03_siem_role.sql:/docker-entrypoint-initdb.d/03_siem_role.sql:ro
     # Sin "ports": la BD no se publica en el host (además, el 5432 local
     # suele estar ocupado). Se alcanza por la red interna "backend".
     networks: [backend]
@@ -107,8 +109,13 @@ services:
     depends_on:
       api:
         condition: service_healthy
-    # frontend para el puerto publicado; backend para llegar a la API.
-    networks: [frontend, backend]
+      # Nginx resuelve el destino de syslog al arrancar (basta con que exista:
+      # si el SIEM falla después, el gateway sigue funcionando).
+      vector:
+        condition: service_started
+    # frontend para el puerto publicado; backend para llegar a la API;
+    # siem para enviar sus logs al colector.
+    networks: [frontend, backend, siem]
     healthcheck:
       test: ["CMD", "curl", "-fsk", "-o", "/dev/null", "https://127.0.0.1:8443/health"]
       interval: 10s
@@ -228,6 +235,117 @@ services:
         condition: service_healthy
     networks: [restorenet]
 
+  # --- SIEM (prioridad 7; ISO 27002 8.15, 8.16) ---------------------------------
+  # Colector (Vector) -> almacenamiento (Loki) -> reglas de alerta (ruler de
+  # Loki) -> Alertmanager. Todo en la red interna "siem", sin puertos
+  # publicados. Interfaz opcional: docker compose --profile siem-ui up -d grafana
+  #   bash scripts/siem/alerts.sh        # alertas activas
+  #   bash scripts/siem/test-alerts.sh   # ataques reales y comprobación de las alertas
+
+  # Copia la bitácora de la BD al colector y vigila su integridad.
+  siem-shipper:
+    image: kotaro-api:dev
+    <<: *hardening
+    restart: unless-stopped
+    command: ["python", "-m", "app.siem_shipper"]
+    environment:
+      DB_HOST: db
+      DB_NAME: ${POSTGRES_DB}
+      DB_USER: kotaro_siem
+      DB_PASSWORD: ${SIEM_DB_PASSWORD}
+      SIEM_COLLECTOR_URL: http://vector:8080/events
+      SIEM_STATE_DIR: /state
+    volumes:
+      - siem-state:/state
+    # Sano si completó una vuelta (BD -> colector) en los últimos 30 s.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, sys, time; sys.exit(time.time() - os.path.getmtime('/state/alive') > 30)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      vector:
+        condition: service_healthy
+    networks: [backend, siem]
+
+  vector:
+    image: timberio/vector:0.62.0-alpine
+    <<: *hardening
+    restart: unless-stopped
+    user: "65534:65534"
+    command: ["--config", "/etc/vector/vector.yaml"]
+    volumes:
+      - ./siem/vector.yaml:/etc/vector/vector.yaml:ro
+    depends_on:
+      loki:
+        condition: service_started
+    networks: [siem]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8686/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  loki:
+    image: grafana/loki:3.7.10
+    <<: *hardening
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - ./siem/loki.yaml:/etc/loki/loki.yaml:ro
+      - ./siem/rules:/etc/loki/rules/fake:ro
+      - loki-data:/loki
+    networks: [siem]
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.0
+    <<: *hardening
+    restart: unless-stopped
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--storage.path=/alertmanager",
+              "--cluster.listen-address="]
+    volumes:
+      - ./siem/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager
+    networks: [siem]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9093/-/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Interfaz del SIEM (opcional). http://127.0.0.1:3000, usuario admin y
+  # GRAFANA_ADMIN_PASSWORD del .env.
+  grafana:
+    profiles: [siem-ui]
+    image: grafana/grafana:12.4.16
+    <<: *hardening
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?falta GRAFANA_ADMIN_PASSWORD en .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SECURITY_COOKIE_SECURE: "false"   # solo en 127.0.0.1; con TLS delante, true
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_LOG_MODE: console
+      GF_PATHS_PROVISIONING: /etc/grafana/provisioning
+    volumes:
+      - ./siem/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./siem/grafana/dashboards:/var/lib/grafana-dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      loki:
+        condition: service_started
+    networks: [siem, siemui]
+
   # --- Pruebas automatizadas (paso 2.15) --------------------------------------
   #   docker compose --profile test run --rm --build tests
   #
@@ -245,11 +363,13 @@ services:
       OWNER_DB_PASSWORD: solo-pruebas-owner-0000
       APP_DB_PASSWORD: solo-pruebas-app-00000
       BACKUP_DB_PASSWORD: solo-pruebas-backup-0000
+      SIEM_DB_PASSWORD: solo-pruebas-siem-00000
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
     tmpfs: ["/var/lib/postgresql/data:uid=70,gid=70,mode=0700"]
     volumes:
       - ./hardened/db/01_init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
       - ./hardened/db/02_backup_role.sql:/docker-entrypoint-initdb.d/02_backup_role.sql:ro
+      - ./hardened/db/03_siem_role.sql:/docker-entrypoint-initdb.d/03_siem_role.sql:ro
     networks: [testnet]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres_admin -d kotaro_test -h 127.0.0.1"]
@@ -271,6 +391,7 @@ services:
       DB_PASSWORD: solo-pruebas-app-00000
       OWNER_DB_PASSWORD: solo-pruebas-owner-0000
       BACKUP_DB_PASSWORD: solo-pruebas-backup-0000
+      SIEM_DB_PASSWORD: solo-pruebas-siem-00000
       JWT_SECRET: solo-pruebas-jwt-secret-de-al-menos-32-caracteres
       DATA_ENCRYPTION_KEY: c29sby1wcnVlYmFzLWxsYXZlLWRlLTMyLWJ5dGVzISE
       CORS_ORIGINS: https://localhost:8443
@@ -289,7 +410,14 @@ networks:
   backend:
     internal: true   # sin salida a internet ni acceso desde el host
   frontend: {}       # solo Nginx: la red con el puerto publicado
+  siem:
+    internal: true   # colector, Loki y Alertmanager: sin salida ni acceso desde el host
+  siemui: {}         # solo Grafana: la red con su puerto publicado (127.0.0.1)
 
 volumes:
   pgdata:
+  siem-state:       # cursor del shipper (último evento enviado)
+  loki-data:
+  alertmanager-data:
+  grafana-data:
   offsite-data:   # el "sitio externo" de la demo; en producción, otro servidor o nube

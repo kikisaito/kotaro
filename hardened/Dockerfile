@@ -21,8 +21,11 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # Usuario sin privilegios: la API nunca corre como root.
+# /state: estado del shipper del SIEM (su cursor). Un volumen nuevo montado
+# ahí hereda este dueño.
 RUN groupadd --system --gid 10001 kotaro \
- && useradd --system --uid 10001 --gid kotaro --no-create-home --shell /usr/sbin/nologin kotaro
+ && useradd --system --uid 10001 --gid kotaro --no-create-home --shell /usr/sbin/nologin kotaro \
+ && install -d -o kotaro -g kotaro -m 0700 /state
 
 COPY requirements.txt .
 RUN pip install --root-user-action=ignore -r requirements.txt

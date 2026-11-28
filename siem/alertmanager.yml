@@ -1,0 +1,34 @@
+# Alertmanager: agrupa, deduplica y envía las alertas del SIEM.
+#
+# Destino por defecto: el propio SIEM (webhook a Vector), así cada alerta
+# queda en Loki y se ve en Grafana. Para avisar a personas, agregar un
+# receiver (email, Slack, Teams...) y una ruta por severidad. Ejemplo:
+#
+#   - name: guardia
+#     slack_configs:
+#       - api_url_file: /etc/alertmanager/slack-url   # secreto fuera del repo
+#         channel: "#seguridad"
+#
+# y en route.routes: { matchers: [severity=~"critica|alta"], receiver: guardia, continue: true }
+route:
+  receiver: siem
+  group_by: [alertname, target, ip, remote_addr, reason]
+  group_wait: 5s
+  group_interval: 1m
+  repeat_interval: 4h
+  routes:
+    - matchers: [severity="critica"]
+      receiver: siem
+      group_wait: 0s
+      repeat_interval: 30m
+
+receivers:
+  - name: siem
+    webhook_configs:
+      - url: http://vector:8081/alerts
+        send_resolved: true
+
+inhibit_rules:
+  # Si el SIEM está ciego, las demás alertas no son fiables: se prioriza esa.
+  - source_matchers: [alertname="SIEMSinDatos"]
+    target_matchers: [severity="media"]

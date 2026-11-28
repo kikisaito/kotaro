@@ -1,0 +1,34 @@
+# Excepciones de vulnerabilidades en las imágenes de terceros del SIEM.
+#
+# Política de parches (docs/politicas.md §2): una HIGH se corrige en 7 días;
+# si no hay versión corregida, se documenta el riesgo y la mitigación, con
+# fecha de vencimiento. Al vencer (expired_at), Trivy vuelve a fallar en el
+# CI y obliga a revisar: actualizar la imagen o renovar la excepción.
+#
+# Cada excepción está acotada a la ruta del binario afectado: no oculta la
+# misma vulnerabilidad en otra imagen ni en otro binario.
+vulnerabilities:
+  - id: CVE-2026-78661
+    paths: ["bin/alertmanager", "bin/amtool"]
+    statement: >-
+      golang.org/x/net en Alertmanager. Sin imagen corregida publicada (v0.35.0 y
+      v0.35.1 la traen; también Grafana 13.2). Mitigación: Alertmanager solo es
+      alcanzable desde la red interna "siem" (sin puertos publicados) y solo
+      recibe tráfico de Loki. Revisado 2026-11-28.
+    expired_at: 2026-12-05
+
+  - id: CVE-2026-21728
+    paths: ["usr/share/grafana/bin/grafana"]
+    statement: >-
+      Biblioteca de Tempo dentro de Grafana 12.4.16 (la versión con menos
+      hallazgos). El datasource de Tempo no está aprovisionado ni se usa.
+      Grafana es opcional (perfil siem-ui), solo en 127.0.0.1 y con login.
+      Revisado 2026-11-28.
+    expired_at: 2026-12-05
+
+  - id: CVE-2026-28377
+    paths: ["usr/share/grafana/bin/grafana"]
+    statement: >-
+      Igual que CVE-2026-21728 (Tempo dentro de Grafana, no se usa).
+      Revisado 2026-11-28.
+    expired_at: 2026-12-05

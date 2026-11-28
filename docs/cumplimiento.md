@@ -22,7 +22,7 @@ La columna **Rescatable** marca lo que se puede tomar del trabajo de [hindama-ba
 | | Cifrado en reposo | ✅ | Secretos de los libros y secretos TOTP con AES-256-GCM (AAD = propósito + fila + versión), llave fuera de la BD y de sus respaldos; contraseñas con argon2id; respaldos cifrados con age. El volumen de PostgreSQL en sí no está cifrado (cifrado de disco: control del host) | Basado en la ADR-007 de hindama |
 | | Copias de seguridad 3-2-1 verificadas | ✅ | `pg_dump` cifrado con `age`, 3 copias en 2 medios con 1 fuera del sitio, retención de 7, restauración verificada en cada push; ver [`respaldos.md`](respaldos.md) | Basado en la ADR-003 de hindama |
 | Monitoreo e incidentes | EDR / XDR | ➖ | Control del host, fuera del alcance de la API | — |
-| | SIEM | 🟡 | Logs JSON con `request_id` (Nginx y API) y bitácora de eventos de seguridad listos para ingerir; falta el colector y las reglas de alerta | — |
+| | SIEM | ✅ | Vector → Loki → Alertmanager (+ Grafana opcional): bitácora y logs de Nginx centralizados, 11 reglas de alerta cada 15 s, **detección en 7–14 s** y vigilancia de la integridad de la bitácora; probado con ataques reales en cada push ([ADR-013](adr/013-siem-loki-vector-alertmanager.md), sección 12) | — |
 | | Plan de respuesta a incidentes documentado y ensayado | ✅ | [`respuesta-incidentes.md`](respuesta-incidentes.md): fases, severidades, 6 playbooks y herramientas (`scripts/ir/`). **Ensayado** con 2 simulacros reales (MTTD 7–8 s, MTTR 3–12 s) que dejaron 4 mejoras aplicadas | — |
 | | Auditorías continuas | ✅ | CI en cada push: Semgrep, 265 pruebas, Newman, k6, ZAP; `audits/check.py` falla si algo empeora | — |
 | Capacitación y mejora | Concientización (phishing, buenas prácticas) | ➖ | Organizacional | — |
@@ -69,7 +69,7 @@ La columna **Rescatable** marca lo que se puede tomar del trabajo de [hindama-ba
 | 8.13 Respaldo de la información | ✅ | Respaldo cifrado 3-2-1, rol de solo lectura, retención, checksum y restauración verificada en CI ([`respaldos.md`](respaldos.md)) |
 | 8.14 Redundancia | 🟡 | Recuperación automática medida (BD y API); una sola réplica: un reinicio corta el servicio unos segundos |
 | 8.15 Registro (logging) | ✅ | Logs JSON, bitácora de solo inserción con retención de 180 días, `request_id` de extremo a extremo |
-| 8.16 Monitoreo | 🟡 | Sondas de vida y disponibilidad (`/health`, `/health/ready`); falta un SIEM con alertas |
+| 8.16 Monitoreo | ✅ | Sondas de vida (`/health`, `/health/ready`) y SIEM con 11 reglas de alerta, incluida la integridad de la bitácora y la salud del propio SIEM |
 | 8.20 – 8.22 Seguridad y segregación de redes | ✅ | Red interna sin salida, solo Nginx publica un puerto en 127.0.0.1 |
 | 8.24 Uso de criptografía | ✅ | TLS 1.2/1.3, argon2id, HS256, AES-256-GCM para los secretos de los libros y los TOTP (AAD con el id de la fila, versión de llave para rotar) y age (X25519) para los respaldos |
 | 8.25 – 8.28 Desarrollo seguro y codificación segura | ✅ | Plan por fases, modelo de amenazas y 12 ADRs, revisión con herramientas, ORM parametrizado, validación estricta, `pre-commit` con detección de secretos |
@@ -107,7 +107,7 @@ hindama es un proyecto más amplio (un escáner de APIs con frontend, Cognito y 
 | ~~4~~ | ~~Cifrado AES-GCM de `books.secret`~~ **Hecho** (ver sección 9) | 8.24, cifrado en reposo |
 | ~~5~~ | ~~Políticas y plan de respuesta a incidentes con simulacro~~ **Hecho** (ver sección 10) | 5.1, 5.24–5.28 |
 | ~~6~~ | ~~Retención de la bitácora, STRIDE y ADRs~~ **Hecho** (ver sección 11) | 5.34, 5.7 |
-| 7 | Colector de logs con alertas (p. ej. Loki + Grafana o Wazuh) sobre `token_reuse`, `login_locked` y ráfagas de `rate_limited` | 8.16, SIEM |
+| ~~7~~ | ~~Colector de logs con alertas~~ **Hecho** (ver sección 12) | 8.16, SIEM |
 
 ## 6. Implementado: DevSecOps (prioridad 1)
 
@@ -197,3 +197,17 @@ Pendiente operativo: los respaldos **anteriores** a la migración siguen teniend
 | [`politicas.md`](politicas.md#4-política-de-retención-de-datos) | Política de retención por tipo de dato |
 | [`amenazas.md`](amenazas.md) | STRIDE por fronteras de confianza: 30 amenazas, cada una con control, prueba y estado; 6 riesgos residuales con decisión y seguimiento |
 | [`adr/`](adr/README.md) | 12 decisiones de arquitectura (contexto, decisión, consecuencias y alternativas), desde el contrato con VAmPI hasta la retención |
+
+## 12. Implementado: SIEM (prioridad 7)
+
+| Entregable | Contenido |
+|---|---|
+| Servicios (`docker-compose.yml`, red interna `siem`) | `siem-shipper` (bitácora → colector, como `kotaro_siem` de solo lectura), Vector (colector: bitácora, syslog de Nginx y webhook de Alertmanager), Loki (almacenamiento, retención de 180 días y ruler), Alertmanager (agrupación y enrutamiento por severidad) y Grafana opcional (perfil `siem-ui`, solo `127.0.0.1:3000`) |
+| [`siem/rules/kotaro.yaml`](../siem/rules/kotaro.yaml) | 11 reglas cada 15 s: las 6 de `report.sh`, purga de la bitácora, **integridad de la bitácora**, **SIEM sin datos**, escaneo y errores 5xx en el gateway. Cada una indica su playbook |
+| Integridad (riesgo R4) | El shipper comprueba cada 15 s que los triggers sigan activos y que los eventos recientes no desaparezcan ni cambien (resumen por fila). Probado: con los triggers desactivados, un evento borrado y otro editado en la BD → 3 alertas críticas y la copia de Loki conserva los originales. Playbook nuevo PB-7 |
+| Pruebas | `test_siem_shipper.py` (20: envío, cursor tras reinicio, colector caído, lotes, integridad, mínimo privilegio) y `scripts/siem/test-alerts.sh` en el CI: ataques reales y cada alerta debe llegar a Alertmanager |
+| Detección medida | Robo de sesión, fuerza bruta y ataque distribuido: alerta activa **7–14 s** después del ataque (2 corridas medidas). Manipulación de la bitácora: **18–22 s**. Antes dependía de que alguien ejecutara `report.sh` |
+| Imágenes de terceros | Trivy en el CI también sobre Loki, Vector, Alertmanager y Grafana. 3 vulnerabilidades HIGH sin imagen corregida publicada, registradas como excepciones con vencimiento (2026-12-05) en [`siem/trivyignore.yaml`](../siem/trivyignore.yaml), acotadas al binario afectado |
+| [ADR-013](adr/013-siem-loki-vector-alertmanager.md) | Por qué este diseño, qué cuesta (~190 MB de RAM) y qué queda: un SIEM en otra máquina para que ni root en el host pueda borrar la copia |
+
+**Excepciones vigentes a la política de parches** (sección 2 de [`politicas.md`](politicas.md#2-política-de-gestión-de-vulnerabilidades-y-parches)): CVE-2026-78661 (Alertmanager), CVE-2026-21728 y CVE-2026-28377 (Grafana). Vencen el 2026-12-05; el CI vuelve a fallar ese día si no se actualizaron.

@@ -1,0 +1,97 @@
+# Reglas de alerta del SIEM (Loki ruler -> Alertmanager).
+#
+# Son las mismas reglas que scripts/ir/report.sh, pero evaluadas cada 15 s
+# en lugar de cuando alguien corre el script, más las que solo puede ver un
+# SIEM: la integridad de la bitácora, el propio SIEM sin datos y el tráfico
+# del gateway. Cada alerta indica su playbook de docs/respuesta-incidentes.md.
+#
+# Pruebas: bash scripts/siem/test-alerts.sh (y el job e2e del CI).
+groups:
+  - name: kotaro-bitacora
+    interval: 15s
+    rules:
+      - alert: ReusoDeRefreshToken
+        expr: |
+          sum by (target, ip) (count_over_time({source="bitacora", event_type="token_reuse"} | json [5m])) > 0
+        labels: {severity: critica, playbook: PB-1}
+        annotations:
+          summary: "Reuso de refresh token de {{ $labels.target }} (posible robo de sesión). La IP del reuso ({{ $labels.ip }}) suele ser la VÍCTIMA: buscar al atacante con scripts/ir/report.sh."
+
+      - alert: FuerzaBrutaDesdeIP
+        expr: |
+          sum by (ip) (count_over_time({source="bitacora", event_type=~"login_failed|rate_limited"} | json | ip != "" [5m])) >= 10
+        labels: {severity: alta, playbook: PB-2}
+        annotations:
+          summary: "{{ $value }} intentos de login fallidos o frenados desde {{ $labels.ip }} en 5 min."
+
+      - alert: AtaqueDistribuido
+        expr: |
+          count by (target) (
+            sum by (target, ip) (count_over_time({source="bitacora", event_type=~"login_failed|rate_limited|login_locked"} | json | target != "" | ip != "" [10m]))
+          ) >= 5
+        labels: {severity: alta, playbook: PB-2}
+        annotations:
+          summary: "{{ $value }} IPs distintas contra la cuenta {{ $labels.target }} en 10 min. Antes de bloquear: las IPs con accesos legítimos van a revisión manual."
+
+      - alert: AtaqueACuentaAdmin
+        expr: |
+          sum by (target) (count_over_time({source="bitacora", event_type=~"login_failed|login_locked|rate_limited|mfa_failed|access_denied"} | json | role = "admin" [10m])) >= 3
+        labels: {severity: critica, playbook: PB-3}
+        annotations:
+          summary: "{{ $value }} eventos sospechosos sobre el admin {{ $labels.target }} en 10 min. Un mfa_failed significa que la contraseña ya es correcta."
+
+      - alert: VariasCuentasBloqueadas
+        expr: |
+          count(sum by (target) (count_over_time({source="bitacora", event_type="login_locked"} | json [15m]))) >= 3
+        labels: {severity: media, playbook: PB-2}
+        annotations:
+          summary: "{{ $value }} cuentas bloqueadas en 15 min (posible relleno de credenciales)."
+
+      - alert: RafagaDeRateLimiting
+        expr: |
+          sum(count_over_time({source="bitacora", event_type="rate_limited"}[5m])) >= 50
+        labels: {severity: media, playbook: PB-2}
+        annotations:
+          summary: "El rate limiting se activó {{ $value }} veces en 5 min."
+
+      - alert: PurgaDeLaBitacora
+        expr: |
+          sum(count_over_time({source="bitacora", event_type="events_purged"}[10m])) > 0
+        labels: {severity: info}
+        annotations:
+          summary: "Se ejecutó la purga por retención de la bitácora (mantenimiento). Comprobar que fue la tarea programada."
+
+  - name: kotaro-siem
+    interval: 15s
+    rules:
+      - alert: IntegridadDeLaBitacora
+        expr: |
+          sum by (reason) (count_over_time({source="siem", event_type="integrity_alert"} | json reason="detail.reason" [10m])) > 0
+        labels: {severity: critica, playbook: PB-7}
+        annotations:
+          summary: "La bitácora de la BD fue manipulada ({{ $labels.reason }}). La copia del SIEM conserva los eventos originales: no borrar nada y seguir el plan de evidencias."
+
+      - alert: SIEMSinDatos
+        expr: |
+          absent_over_time({source="siem", event_type="heartbeat"}[2m])
+        for: 1m
+        labels: {severity: alta}
+        annotations:
+          summary: "El shipper de la bitácora no envía datos hace más de 2 min: los ataques no se están detectando."
+
+  - name: kotaro-gateway
+    interval: 15s
+    rules:
+      - alert: EscaneoDesdeIP
+        expr: |
+          sum by (remote_addr) (count_over_time({source="nginx"} | json | status >= 400 and status < 500 and status != 401 [5m])) >= 100
+        labels: {severity: media, playbook: PB-2}
+        annotations:
+          summary: "{{ $value }} respuestas 4xx para {{ $labels.remote_addr }} en 5 min (escaneo o fuzzing)."
+
+      - alert: ErroresDelServidor
+        expr: |
+          sum(count_over_time({source="nginx"} | json | status >= 500 [5m])) >= 10
+        labels: {severity: alta, playbook: PB-5}
+        annotations:
+          summary: "{{ $value }} respuestas 5xx en 5 min: revisar /health/ready y los logs de la API."
