@@ -104,6 +104,15 @@ fi
   && ok "permisos por columna de kotaro_app" || fail "los permisos de kotaro_app no se restauraron"
 [ "$(q "SELECT count(*) FROM kotaro.users WHERE role = 'admin' AND mfa_enabled_at IS NULL")" = "0" ] \
   && ok "ningún admin sin MFA" || fail "hay administradores sin MFA"
+# Cifrado en reposo (migración 0003): el respaldo no trae secretos en claro.
+if [ "$(q "SELECT count(*) FROM information_schema.columns
+           WHERE table_schema = 'kotaro' AND table_name = 'books' AND column_name = 'secret_enc'")" = "1" ]; then
+  [ "$(q "SELECT count(*) FROM information_schema.columns
+          WHERE table_schema = 'kotaro' AND table_name = 'books' AND column_name = 'secret'")" = "0" ] \
+    && ok "sin columna de secretos en claro" || fail "existe una columna de secretos en claro"
+  [ "$(q "SELECT coalesce(bool_and(get_byte(secret_enc, 0) = 1), true) FROM kotaro.books")" = "t" ] \
+    && ok "secretos de libros cifrados (AES-256-GCM)" || fail "hay secretos sin el formato cifrado"
+fi
 
 elapsed=$(( $(date +%s) - start ))
 psql -X -q -d postgres -c "DROP DATABASE kotaro_restore" >/dev/null

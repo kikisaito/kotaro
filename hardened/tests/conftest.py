@@ -35,8 +35,8 @@ from app.security.ratelimit import limiter
 from app.security.tokens import ALGORITHM, AUDIENCE, ISSUER
 
 
-def _migrate() -> None:
-    """alembic upgrade head como kotaro_owner, una vez por sesión de pytest."""
+def run_alembic(action: str = "upgrade", target: str = "head") -> None:
+    """Corre Alembic como kotaro_owner (lo usan el arranque y las pruebas de migraciones)."""
     from alembic import command
     from alembic.config import Config as AlembicConfig
 
@@ -44,13 +44,14 @@ def _migrate() -> None:
     os.environ["DB_USER"] = "kotaro_owner"
     os.environ["DB_PASSWORD"] = os.environ["OWNER_DB_PASSWORD"]
     try:
-        command.upgrade(AlembicConfig(os.path.join(os.path.dirname(__file__), "..", "alembic.ini")), "head")
+        cfg = AlembicConfig(os.path.join(os.path.dirname(__file__), "..", "alembic.ini"))
+        getattr(command, action)(cfg, target)
     finally:
         for k, v in saved.items():
             os.environ[k] = v
 
 
-_migrate()
+run_alembic()
 
 # Hash rápido para los datos de prueba (la app verifica cualquier argon2id).
 _fast_hasher = PasswordHasher(time_cost=1, memory_cost=8192, parallelism=1)
@@ -221,16 +222,20 @@ def make_user(owner_engine, config):
 
 
 @pytest.fixture
-def make_book(owner_engine):
+def make_book(owner_engine, config):
+    """Crea un libro como kotaro_owner, con el secreto cifrado igual que la API."""
+
     def _make(owner: UserInfo, title: str | None = None, secret: str | None = None) -> dict:
         title = title or f"libro-{uuid.uuid4().hex[:8]}"
         secret = secret or f"secreto-{uuid.uuid4().hex}"
+        book_id = uuid.uuid4()
+        blob = encrypt(secret, purpose="book_secret", row_id=book_id, key=config.data_encryption_keys[1])
         with owner_engine.begin() as conn:
             conn.execute(
-                text("INSERT INTO kotaro.books (owner_id, title, secret) VALUES (:o, :t, :s)"),
-                {"o": owner.id, "t": title, "s": secret},
+                text("INSERT INTO kotaro.books (id, owner_id, title, secret_enc) VALUES (:i, :o, :t, :s)"),
+                {"i": book_id, "o": owner.id, "t": title, "s": blob},
             )
-        return {"title": title, "secret": secret}
+        return {"id": book_id, "title": title, "secret": secret}
 
     return _make
 

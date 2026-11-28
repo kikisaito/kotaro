@@ -51,7 +51,8 @@ def test_rls_scopes_to_the_given_user(app_engine, make_user, make_book):
         assert conn.execute(text("SELECT count(*) FROM kotaro.books")).scalar() == 1
         assert conn.execute(text("SELECT count(*) FROM kotaro.books WHERE title = 'de-bob'")).scalar() == 0
         with pytest.raises(DBAPIError, match="row-level security"):
-            conn.execute(text("INSERT INTO kotaro.books (owner_id, title, secret) VALUES (:o, 't', 's')"),
+            conn.execute(text("INSERT INTO kotaro.books (owner_id, title, secret_enc) "
+                              "VALUES (:o, 't', decode(repeat('00', 40), 'hex'))"),
                          {"o": bob.id})
 
 

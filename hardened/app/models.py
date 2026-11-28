@@ -101,7 +101,9 @@ class Book(Base):
         UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.users.id", ondelete="CASCADE"), nullable=False
     )
     title: Mapped[str] = mapped_column(String(200), nullable=False)
-    secret: Mapped[str] = mapped_column(String(2000), nullable=False)
+    # Cifrado con AES-256-GCM (migración 0003): app.routes.books lo cifra y
+    # descifra; la BD y sus respaldos nunca ven el secreto en claro.
+    secret_enc: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     created_at: Mapped[datetime] = mapped_column(TZ, nullable=False, server_default=NOW)
     updated_at: Mapped[datetime] = mapped_column(TZ, nullable=False, server_default=NOW)
 

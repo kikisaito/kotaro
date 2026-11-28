@@ -67,11 +67,12 @@ class TestNulBytes:
     def test_db_data_error_is_400_not_500(self, app, api, make_user, monkeypatch):
         # Red de seguridad: si un dato inválido llegara a la BD, la respuesta es
         # 400 genérico y no 500. Se fuerza saltándose la validación de Pydantic.
+        # Con NUL en el título: el secreto ya no llega como texto (va cifrado).
         import app.routes.books as books
         from app.schemas import BookIn
 
         monkeypatch.setattr(books, "parse_json", lambda model: BookIn.model_construct(
-            book_title="x", secret="a\u0000b"))
+            book_title="a\u0000b", secret="s"))
         r = api.post("/books/v1", {"book_title": "x", "secret": "s"}, token=api.token(make_user()))
         assert r.status_code == 400
         assert "Traceback" not in r.get_data(as_text=True)

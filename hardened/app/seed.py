@@ -137,16 +137,20 @@ def main() -> None:
                 )
 
             for n in range(1, BOOKS_PER_USER + 1):
+                book_id = uuid.uuid4()
+                secret = f"secreto {n} de {username}: {secrets.token_hex(8)}"
                 cur.execute(
                     """
-                    INSERT INTO kotaro.books (owner_id, title, secret)
-                    VALUES (%s, %s, %s)
+                    INSERT INTO kotaro.books (id, owner_id, title, secret_enc)
+                    VALUES (%s, %s, %s, %s)
                     ON CONFLICT (owner_id, title) DO NOTHING
                     """,
                     (
+                        book_id,
                         user_id,
                         f"libro-{username}-{n}",
-                        f"secreto {n} de {username}: {secrets.token_hex(8)}",
+                        # Cifrado igual que lo hace la API (migración 0003).
+                        encrypt(secret, purpose="book_secret", row_id=book_id, key=data_key),
                     ),
                 )
                 created_books += cur.rowcount

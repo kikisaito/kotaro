@@ -19,7 +19,7 @@ La columna **Rescatable** marca lo que se puede tomar del trabajo de [hindama-ba
 | Acceso y datos | Autenticación multifactor (MFA) | ✅ | TOTP (RFC 6238) opcional para usuarios y **obligatorio para administradores**, exigido por la API (sesión con `amr` = `otp`) y por la BD (trigger); ver sección 7 | Basado en la ADR-018 de hindama |
 | | Identidades con mínimo privilegio | ✅ | Permisos de BD columna por columna, RLS, rol leído de la BD en cada petición, contenedores sin root ni capacidades | — |
 | | Cifrado en tránsito | 🟡 | TLS 1.2/1.3 cliente → Nginx. Dentro de la red Docker (Nginx → API → BD) va en claro, aislado en una red interna | `rds.force_ssl` / TLS a la BD |
-| | Cifrado en reposo | ❌ | Los `secret` de los libros y el volumen de PostgreSQL están en claro (las contraseñas sí, con argon2id) | **ADR-007**: AES-256-GCM con AAD y versión de llave |
+| | Cifrado en reposo | ✅ | Secretos de los libros y secretos TOTP con AES-256-GCM (AAD = propósito + fila + versión), llave fuera de la BD y de sus respaldos; contraseñas con argon2id; respaldos cifrados con age. El volumen de PostgreSQL en sí no está cifrado (cifrado de disco: control del host) | Basado en la ADR-007 de hindama |
 | | Copias de seguridad 3-2-1 verificadas | ✅ | `pg_dump` cifrado con `age`, 3 copias en 2 medios con 1 fuera del sitio, retención de 7, restauración verificada en cada push; ver [`respaldos.md`](respaldos.md) | Basado en la ADR-003 de hindama |
 | Monitoreo e incidentes | EDR / XDR | ➖ | Control del host, fuera del alcance de la API | — |
 | | SIEM | 🟡 | Logs JSON con `request_id` (Nginx y API) y bitácora de eventos de seguridad listos para ingerir; falta el colector y las reglas de alerta | — |
@@ -34,7 +34,7 @@ La columna **Rescatable** marca lo que se puede tomar del trabajo de [hindama-ba
 | Marco | Cobertura |
 |---|---|
 | **API Security Top 10 (2023)** | API1, API2, API3, API4, API5, API8 y API9 cubiertos y verificados ([`hallazgos.md`](hallazgos.md), [`metricas.md`](metricas.md)). API6, API7 y API10 fuera de alcance (no hay flujos de negocio sensibles ni peticiones salientes). |
-| **ASVS 4.0 (nivel 2, capítulos aplicables)** | V2 autenticación ✅ salvo MFA (V2.8 ❌); V3 sesiones ✅ (JWT corto, rotación, revocación); V4 control de acceso ✅; V5 validación ✅ (incluye NUL, Unicode, JSON malformado: [`pruebas-estres.md`](pruebas-estres.md)); V6 criptografía 🟡 (falta cifrado en reposo); V7 errores y logs ✅; V9 comunicaciones 🟡 (TLS solo hasta Nginx); V13 API ✅; V14 configuración ✅. |
+| **ASVS 4.0 (nivel 2, capítulos aplicables)** | V2 autenticación ✅ salvo MFA (V2.8 ❌); V3 sesiones ✅ (JWT corto, rotación, revocación); V4 control de acceso ✅; V5 validación ✅ (incluye NUL, Unicode, JSON malformado: [`pruebas-estres.md`](pruebas-estres.md)); V6 criptografía ✅ (datos sensibles cifrados en reposo); V7 errores y logs ✅; V9 comunicaciones 🟡 (TLS solo hasta Nginx); V13 API ✅; V14 configuración ✅. |
 | **Testing Guide** | Pruebas de autenticación, autorización, validación de entrada, manejo de errores, lógica de negocio (carreras) y DoS: [`pruebas-estres.md`](pruebas-estres.md). |
 
 ## 3. ISO/IEC 27002:2022
@@ -71,7 +71,7 @@ La columna **Rescatable** marca lo que se puede tomar del trabajo de [hindama-ba
 | 8.15 Registro (logging) | ✅ | Logs JSON, bitácora de solo inserción, `request_id` de extremo a extremo |
 | 8.16 Monitoreo | 🟡 | Sondas de vida y disponibilidad (`/health`, `/health/ready`); falta un SIEM con alertas |
 | 8.20 – 8.22 Seguridad y segregación de redes | ✅ | Red interna sin salida, solo Nginx publica un puerto en 127.0.0.1 |
-| 8.24 Uso de criptografía | 🟡 | TLS, argon2id, HS256 y AES-256-GCM para los secretos TOTP (con AAD y versión de llave); falta cifrar `books.secret` |
+| 8.24 Uso de criptografía | ✅ | TLS 1.2/1.3, argon2id, HS256, AES-256-GCM para los secretos de los libros y los TOTP (AAD con el id de la fila, versión de llave para rotar) y age (X25519) para los respaldos |
 | 8.25 – 8.28 Desarrollo seguro y codificación segura | ✅ | Plan por fases, revisión con herramientas, ORM parametrizado, validación estricta, `pre-commit` con detección de secretos |
 | 8.29 Pruebas de seguridad | ✅ | 173 pruebas (funcionales, seguridad, concurrencia, entradas maliciosas, fallos) + Newman + ZAP en CI |
 | 8.31 Separación de entornos | ✅ | BD de pruebas efímera separada; CI con secretos generados |
@@ -104,7 +104,7 @@ hindama es un proyecto más amplio (un escáner de APIs con frontend, Cognito y 
 | ~~1~~ | ~~Jobs de `pip-audit`, Trivy y gitleaks en el CI~~ **Hecho** (ver sección 6) | 8.8, 8.25, DevSecOps |
 | ~~2~~ | ~~TOTP obligatorio para administradores~~ **Hecho** (ver sección 7) | 8.2, 8.5, MFA |
 | ~~3~~ | ~~Respaldo cifrado + restauración verificada~~ **Hecho** ([`respaldos.md`](respaldos.md)) | 8.13, 5.30, 3-2-1 |
-| 4 | Cifrado AES-GCM de `books.secret` | 8.24, cifrado en reposo |
+| ~~4~~ | ~~Cifrado AES-GCM de `books.secret`~~ **Hecho** (ver sección 9) | 8.24, cifrado en reposo |
 | 5 | Políticas (acceso, respaldo, parcheo) y plan de respuesta a incidentes con un simulacro | 5.1, 5.24–5.28 |
 | 6 | Retención de la bitácora, STRIDE y ADRs | 5.34, 5.7 |
 | 7 | Colector de logs con alertas (p. ej. Loki + Grafana o Wazuh) sobre `token_reuse`, `login_locked` y ráfagas de `rate_limited` | 8.16, SIEM |
@@ -156,3 +156,17 @@ Detalle completo en [`respaldos.md`](respaldos.md). Resumen:
 | Pruebas negativas | Un bit alterado → rechazado por SHA-256; llave equivocada → rechazado por age |
 
 **Hallazgo de esta ronda (control 8.8)**: al escanear la imagen de respaldo, Trivy encontró **26 vulnerabilidades (1 CRITICAL) en `gosu`** y otras **7 HIGH en Alpine**, ambas heredadas de la imagen oficial `postgres:16-alpine`, **que también usaba la BD del stack y el CI no escaneaba**. Corrección: una imagen propia de la BD ([`hardened/db/Dockerfile`](../hardened/db/Dockerfile)) con los parches de Alpine, que corre como `postgres` desde el arranque (sin root, así el entrypoint no necesita `gosu`) y sin `gosu`. Las tres imágenes propias (API, BD y respaldo) quedan con 0 vulnerabilidades HIGH/CRITICAL y el CI las escanea todas.
+
+## 9. Implementado: cifrado en reposo de los secretos de los libros (prioridad 4)
+
+| Pieza | Cómo |
+|---|---|
+| Columna | `books.secret` (texto) pasa a `books.secret_enc` (BYTEA) en la migración `0003`, con `CHECK` de tamaño |
+| Cifrado | El mismo módulo AES-256-GCM del MFA: AAD = `book_secret` + **id del libro** + versión de la llave. La API genera el id antes de insertar, porque forma parte del cifrado |
+| Transparencia | La API cifra al escribir y descifra al leer: el contrato de VAmPI (`secret` en el JSON) no cambia; Newman y la demo siguen igual |
+| Datos existentes | La migración cifra los secretos ya guardados, y el downgrade los descifra: reversible sin pérdida (probado en `test_zz_migration_book_secrets.py` y sobre la BD local real: 7 libros) |
+| Integridad | Un secreto cifrado copiado a otro libro, aunque sea del mismo dueño, no se descifra: la API responde 500 genérico sin filtrar nada, y una migración se niega a pasar por encima de un dato corrupto |
+| Respaldos | Un respaldo robado, **aun descifrado con la llave de age**, ya no muestra los secretos: 0 coincidencias, contra 1 en el respaldo hecho justo antes de migrar. La restauración verificada comprueba que no exista una columna en claro y que todos los secretos tengan el formato cifrado |
+| Pruebas | 8 nuevas (sin texto en claro en la BD, nonce aleatorio, 2000 caracteres multibyte, secreto copiado a otra fila, sin columna en claro, el rol de respaldo solo ve texto cifrado, límite de tamaño, migración de ida y vuelta con datos) |
+
+Pendiente operativo: los respaldos **anteriores** a la migración siguen teniendo los secretos en claro hasta que la retención (7 copias) los elimine. Para purgarlos ya, se borran a mano de `backups/data/` y del sitio externo.

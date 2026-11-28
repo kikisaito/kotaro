@@ -32,7 +32,7 @@ Cada copia externa se verifica con `rclone check` (tamaño y hash) después de s
 | Archivo alterado o corrupto | SHA-256 junto a cada respaldo, comprobado antes de restaurar. Además, age autentica el contenido |
 | Credenciales de respaldo filtradas | Rol `kotaro_backup` de **solo lectura** (`default_transaction_read_only`, máximo 2 conexiones): no puede modificar ni borrar nada (probado en `test_backup_role.py`) |
 | Respaldo que "parece bien" pero no sirve | Restauración verificada en una BD desechable: versión del esquema, conteos, RLS, triggers, bitácora de solo inserción, permisos por columna y "ningún admin sin MFA" |
-| Datos sensibles dentro del respaldo | Contraseñas en argon2id y secretos TOTP cifrados con `DATA_ENCRYPTION_KEY`, que no está en el respaldo |
+| Datos sensibles dentro del respaldo | Contraseñas en argon2id; secretos de los libros y secretos TOTP cifrados con AES-256-GCM y `DATA_ENCRYPTION_KEY`, que no está en el respaldo. Un respaldo descifrado con la llave de age sigue sin mostrar los secretos |
 
 ## 4. Llaves
 
@@ -40,7 +40,7 @@ Cada copia externa se verifica con `rclone check` (tamaño y hash) después de s
 |---|---|---|---|
 | Privada de `age` (`backups/keys/kotaro-backup.key`) | En el equipo que restaura **y una copia fuera de línea** (gestor de contraseñas, USB cifrado o papel en un sobre) | Los respaldos son inservibles | Quien tenga además un respaldo puede leerlo: hay que generar una llave nueva y rehacer los respaldos |
 | Pública de `age` (`BACKUP_AGE_RECIPIENT`) | `.env` del servidor | Se regenera desde la privada | Sin riesgo: solo sirve para cifrar |
-| `DATA_ENCRYPTION_KEY` | `.env` del servidor **y una copia fuera de línea junto a la llave de age** | Los secretos TOTP restaurados quedan ilegibles (los usuarios con MFA tendrían que darlo de alta de nuevo) | Rotarla (versión 2) y volver a cifrar |
+| `DATA_ENCRYPTION_KEY` | `.env` del servidor **y una copia fuera de línea junto a la llave de age** | Los secretos de los libros y los TOTP restaurados quedan **ilegibles**: es tan crítica como la llave de age | Rotarla (versión 2) y volver a cifrar |
 
 `bash scripts/gen-backup-key.sh` genera el par de llaves (una vez) y nunca reemplaza una existente.
 

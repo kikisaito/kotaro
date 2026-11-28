@@ -7,9 +7,15 @@ Dos capas:
 
 Un libro de otro usuario responde 404, igual que uno inexistente: un 403
 confirmaría que el recurso existe.
+
+El secreto se guarda cifrado (AES-256-GCM, migración 0003). La API lo cifra
+al escribir y lo descifra al leer: el contrato no cambia para el cliente.
 """
 
 from __future__ import annotations
+
+import logging
+import uuid
 
 from flask import Blueprint, g, jsonify
 from sqlalchemy import func, insert, select
@@ -19,12 +25,15 @@ from ..db import get_session, set_rls_user
 from ..errors import ApiError
 from ..models import Book
 from ..schemas import BookIn, PageParams
+from ..security.crypto import DecryptionError, decrypt, encrypt
 from ..security.decorators import require_auth
 from ..validation import parse_json, parse_query
 
 bp = Blueprint("books", __name__)
+log = logging.getLogger("kotaro.books")
 
 MAX_TITLE = 200
+SECRET_PURPOSE = "book_secret"
 
 
 def _session_for_current_user():
@@ -61,12 +70,16 @@ def list_books():
 def add_book():
     data = parse_json(BookIn)  # extra="forbid": un "owner_id" en el body -> 422
     session = _session_for_current_user()
+    # El id se genera aquí (no en la BD) porque forma parte del cifrado (AAD):
+    # un secreto copiado a otro libro no se puede descifrar.
+    book_id = uuid.uuid4()
     try:
         session.execute(
             insert(Book).values(
+                id=book_id,
                 owner_id=g.current_user.id,  # del token, nunca del body
                 title=data.book_title,
-                secret=data.secret,
+                secret_enc=encrypt(data.secret, purpose=SECRET_PURPOSE, row_id=book_id),
             )
         )
         session.commit()
@@ -90,4 +103,12 @@ def get_book(book_title: str):
     if book is None:
         # Mismo 404 si no existe o si es de otro usuario.
         raise ApiError(404)
-    return jsonify(book_title=book.title, owner=g.current_user.username, secret=book.secret)
+    try:
+        secret = decrypt(book.secret_enc, purpose=SECRET_PURPOSE, row_id=book.id)
+    except DecryptionError:
+        # Fila alterada (p. ej. un secreto copiado de otro libro) o llave
+        # equivocada: es una falla de integridad, no algo que el cliente pueda
+        # corregir. 500 genérico y el detalle en el log, sin el secreto.
+        log.error("No se pudo descifrar el secreto de un libro", extra={"book_id": str(book.id)})
+        raise
+    return jsonify(book_title=book.title, owner=g.current_user.username, secret=secret)
