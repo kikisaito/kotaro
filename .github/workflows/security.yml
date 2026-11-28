@@ -140,13 +140,25 @@ jobs:
       - name: Generar .env con secretos aleatorios
         run: python3 scripts/gen-env.py
 
+      # Las pruebas que fallen se publican como anotaciones del job: se leen sin
+      # descargar el log (que exige iniciar sesión en GitHub).
       - name: pytest contra PostgreSQL efímero
-        run: docker compose --profile test run --rm --build tests
+        run: |
+          docker compose --profile test run --rm --build tests 2>&1 | tee pytest-laboratorio.log
+          status=${PIPESTATUS[0]}
+          { grep -E '^(FAILED|ERROR) |^E  ' pytest-laboratorio.log || true; } | head -30 | \
+            while IFS= read -r line; do echo "::error title=pytest del laboratorio::${line}"; done
+          exit "$status"
 
       # La plataforma de auditoría (PLAN-plataforma.md) tiene su propia suite,
       # su propia BD efímera y su propio umbral de cobertura.
       - name: pytest de la plataforma
-        run: docker compose --profile test run --rm --build platform-tests
+        run: |
+          docker compose --profile test run --rm --build platform-tests 2>&1 | tee pytest-plataforma.log
+          status=${PIPESTATUS[0]}
+          { grep -E '^(FAILED|ERROR) |^E  ' pytest-plataforma.log || true; } | head -30 | \
+            while IFS= read -r line; do echo "::error title=pytest de la plataforma::${line}"; done
+          exit "$status"
 
       - name: Limpiar
         if: always()

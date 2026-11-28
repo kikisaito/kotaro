@@ -31,3 +31,4 @@ backups/
 
 # Bloqueos de IP de la respuesta a incidentes: datos operativos, no se versionan.
 nginx/blocklist/*.conf
+pytest-*.log
