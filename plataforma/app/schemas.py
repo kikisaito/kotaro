@@ -12,7 +12,7 @@ from typing import Annotated
 
 import uuid
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator, model_validator
 
 Username = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_]{3,32}$", strict=True)]
 Password = Annotated[str, StringConstraints(min_length=12, max_length=128, strict=True)]
@@ -186,3 +186,100 @@ class OperationsBulkIn(StrictIn):
     operation_ids: list[UUIDStr] = Field(min_length=1, max_length=500)
     policy: Policy | None
     owner_field: OwnerField | None = None
+
+
+# --- Identidades y recursos (fase 5) ---------------------------------------------------
+
+Secret = Annotated[str, StringConstraints(min_length=1, max_length=4096, strict=True)]
+FieldPath = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_.-]{1,100}$", strict=True)]
+HeaderName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$", strict=True)]
+IdentityRole = Annotated[str, StringConstraints(pattern=r"^(admin|user|other)$", strict=True)]
+AuthType = Annotated[str, StringConstraints(pattern=r"^(login|bearer|cookie|header)$", strict=True)]
+ResourceType = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_-]{1,60}$", strict=True)]
+ResourceValue = Annotated[str, StringConstraints(min_length=1, max_length=200, strict=True)]
+
+
+class CredentialIn(StrictIn):
+    """Solo los campos del tipo de la identidad (credential_problem lo comprueba)."""
+
+    token: Secret | None = None                                   # bearer
+    value: Secret | None = None                                   # cookie y header
+    username: Annotated[str, StringConstraints(min_length=1, max_length=256, strict=True)] | None = None  # login
+    password: Annotated[str, StringConstraints(min_length=1, max_length=256, strict=True)] | None = None  # login
+    username_field: FieldPath | None = None                       # login: nombre del campo (por defecto "username")
+    password_field: FieldPath | None = None                       # login: por defecto "password"
+    token_field: FieldPath | None = None                          # login: ruta del token en la respuesta ("data.token")
+
+
+_REQUIRED = {"bearer": {"token"}, "cookie": {"value"}, "header": {"value"}, "login": {"username", "password"}}
+_ALLOWED = {"bearer": {"token"}, "cookie": {"value"}, "header": {"value"},
+            "login": {"username", "password", "username_field", "password_field", "token_field"}}
+
+
+def credential_problem(auth_type: str, credential: dict, field_name: str | None) -> str | None:
+    """Motivo por el que la credencial no vale para ese tipo, o None."""
+    from .engine.auth import FORBIDDEN_HEADERS
+
+    present = {k for k, v in credential.items() if v is not None}
+    if not _REQUIRED[auth_type] <= present:
+        return f"faltan campos para {auth_type}: {', '.join(sorted(_REQUIRED[auth_type] - present))}"
+    if present - _ALLOWED[auth_type]:
+        return f"campos que no corresponden a {auth_type}: {', '.join(sorted(present - _ALLOWED[auth_type]))}"
+    if auth_type in ("cookie", "header") and not field_name:
+        return "field_name es obligatorio (el nombre de la cookie o de la cabecera)"
+    if auth_type in ("bearer", "login") and field_name:
+        return "field_name solo aplica a cookie y header"
+    if auth_type == "header" and field_name.lower() in FORBIDDEN_HEADERS:
+        return f"la cabecera {field_name} no se puede usar como credencial"
+    # Un salto de línea en una cabecera permitiría inyectar otras (CRLF injection).
+    if any(ch in str(credential[k]) for k in present for ch in ("\r", "\n")):
+        return "la credencial no puede contener saltos de línea"
+    return None
+
+
+class IdentityIn(StrictIn):
+    name: Annotated[str, StringConstraints(min_length=1, max_length=60, strict=True)]
+    role: IdentityRole = "user"
+    role_label: Annotated[str, StringConstraints(max_length=60, strict=True)] | None = None
+    auth_type: AuthType
+    credential: CredentialIn
+    field_name: HeaderName | None = None
+    login_operation_id: uuid.UUID | None = None
+
+    @model_validator(mode="after")
+    def _consistent(self):
+        problem = credential_problem(self.auth_type, self.credential.model_dump(), self.field_name)
+        if problem:
+            raise ValueError(problem)
+        if (self.auth_type == "login") != (self.login_operation_id is not None):
+            raise ValueError("login_operation_id es obligatorio con login, y solo con login")
+        return self
+
+
+class IdentityPatch(StrictIn):
+    name: Annotated[str, StringConstraints(min_length=1, max_length=60, strict=True)] | None = None
+    role: IdentityRole | None = None
+    role_label: Annotated[str, StringConstraints(max_length=60, strict=True)] | None = None
+    credential: CredentialIn | None = None
+    field_name: HeaderName | None = None
+    login_operation_id: uuid.UUID | None = None
+
+
+class IdentityTestIn(StrictIn):
+    operation_id: uuid.UUID | None = None
+
+
+class ResourceIn(StrictIn):
+    identity_id: uuid.UUID
+    resource_type: ResourceType
+    value: ResourceValue
+
+
+class ResourcePatch(StrictIn):
+    identity_id: uuid.UUID | None = None
+    resource_type: ResourceType | None = None
+    value: ResourceValue | None = None
+
+
+class DiscoverIn(StrictIn):
+    pass

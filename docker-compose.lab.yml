@@ -1,0 +1,27 @@
+# kotaro · modo laboratorio de la plataforma (ADR-016). SOLO PARA DESARROLLO.
+#
+# Une la API y el worker de la plataforma a las redes del laboratorio para que
+# puedan auditar VAmPI y la API endurecida sin verificación de propiedad:
+#
+#   docker compose -f vulnerable/docker-compose.yml up -d          # VAmPI primero (crea su red)
+#   docker compose -f docker-compose.yml -f docker-compose.lab.yml up -d --build --wait
+#
+# Destinos permitidos (KOTARO_LAB_TARGETS): exactamente estos host:puerto. La
+# guardia SSRF sigue bloqueando cualquier otra dirección privada, y la
+# plataforma se niega a arrancar en modo laboratorio con KOTARO_ENV=production.
+services:
+  platform-api:
+    environment: &lab
+      KOTARO_ENV: development
+      KOTARO_LAB_MODE: "1"
+      KOTARO_LAB_TARGETS: vampi-vulnerable:5000,nginx:8443
+    networks: [platformnet, platformegress, frontend, vampilab]
+
+  platform-worker:
+    environment: *lab
+    networks: [platformnet, frontend, vampilab]
+
+networks:
+  vampilab:
+    name: kotaro-vulnerable_default
+    external: true

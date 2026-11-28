@@ -146,6 +146,42 @@ Un proyecto ajeno responde **404**, igual que uno inexistente.
 - **Contratos rechazados** (`invalid_contract`, con `reason`): `empty`, `not_utf8`, `invalid_json`, `invalid_yaml` (con la línea), `yaml_alias` (anclas y alias no se admiten: evitan las bombas de expansión), `unsupported_version` (Swagger 2), `not_openapi`, `no_paths`, `no_operations`, `too_large`, `too_deep`, `too_many_operations`.
 - **Avisos** (`warnings`, no bloquean): `external_ref` (nunca se sigue), `broken_ref`, `servers_mismatch` (se usa la URL base del proyecto), `duplicate_operation`, `invalid_path`.
 
+## Identidades y recursos (fase 5)
+
+| Método y ruta | Cuerpo | Respuesta |
+|---|---|---|
+| `GET /projects/{id}/identities` | — | 200 `{items: [Identity]}` (la anónima siempre está, primero) |
+| `POST /projects/{id}/identities` | `name`, `role` (`admin`, `user`, `other`), `role_label`, `auth_type`, `credential`, `field_name`, `login_operation_id` | 201 `Identity` |
+| `PATCH /projects/{id}/identities/{iid}` | `name`, `role`, `role_label`, `credential` (la reemplaza entera), `field_name`, `login_operation_id` | 200 `Identity` |
+| `DELETE /projects/{id}/identities/{iid}` | — | 204: baja lógica; borra la credencial y sus recursos, y cierra sus hallazgos abiertos |
+| `POST /projects/{id}/identities/{iid}/test` | `operation_id` (opcional: un GET; si no, se elige uno protegido sin parámetros) | 200 `{ok, status_code, reason, operation}` |
+| `GET /projects/{id}/resources` | `?identity_id=` | 200 `{items: [Resource]}` |
+| `POST /projects/{id}/resources` | `identity_id`, `resource_type`, `value` | 201 `Resource` |
+| `PATCH /projects/{id}/resources/{rid}` | cualquiera de los tres | 200 `Resource` |
+| `DELETE /projects/{id}/resources/{rid}` | — | 204 |
+| `POST /projects/{id}/resources/discover` | — | 200 `{created, ambiguous, ambiguous_total, requests, errors}` |
+
+**Credenciales por `auth_type`** (solo esos campos; otros, 422):
+
+| `auth_type` | `credential` | Además |
+|---|---|---|
+| `bearer` | `token` | — |
+| `cookie` | `value` | `field_name`: el nombre de la cookie |
+| `header` | `value` | `field_name`: la cabecera (no `Host`, `Cookie`, `Content-*`, `X-Forwarded-*`…) |
+| `login` | `username`, `password`; opcionales `username_field`, `password_field` (por defecto `username` y `password`) y `token_field` (ruta del token en la respuesta, como `data.token`; si no, se busca `access_token`, `auth_token`, `token`…) | `login_operation_id`: un POST o PUT del contrato. Si la respuesta no trae token pero sí `Set-Cookie`, se usa la cookie |
+
+```json
+// Identity
+{"id": "…", "name": "Usuario A", "role": "user", "role_label": null, "auth_type": "bearer", "anonymous": false,
+ "credential_suffix": "x9Qk", "field_name": null, "login_operation_id": null, "status": "active", "resources": 3,
+ "last_tested_at": "…", "last_test_status_code": 200}
+```
+
+- **La credencial nunca vuelve**: se guarda cifrada (AES-256-GCM con el id de la identidad como dato asociado) y solo se muestra `credential_suffix`: 4 caracteres si el secreto tiene 16 o más, 2 si tiene de 8 a 15, ninguno si es más corto. Sin saltos de línea (evita inyectar cabeceras).
+- **Probar y descubrir envían peticiones a la API**: exigen el proyecto verificado (`project_not_verified`). La prueba devuelve solo el código de estado y el motivo, nunca la respuesta. Un 401 marca la identidad `expired_credential`.
+- **Descubrimiento**: solo GET de listado (operaciones sin parámetros que tienen un detalle `<listado>/{param}` con parámetro de recurso), como cada identidad activa. Un objeto que ven **varias** identidades no se asigna a ninguna: queda en `ambiguous` para que el usuario decida (puede ser justamente un BOLA en el listado). Máximo 100 peticiones por descubrimiento.
+- `code`: `anonymous_identity` (la anónima no se edita ni se borra, ni es dueña de recursos), `identity_name_taken`, `invalid_login_operation`, `invalid_test_operation`, `no_test_operation`, `resource_taken`, `nothing_to_discover`, `credential_unreadable`.
+
 ## Diferencias con el laboratorio
 
 La autenticación es la del laboratorio (`hardened/`), con dos mejoras que salieron de las pruebas de esta fase:

@@ -52,7 +52,12 @@ curl -k https://localhost:9443/health                # gateway de la plataforma
 docker compose --profile test run --rm --build platform-tests
 ```
 
-Lo construido hasta ahora (la API endurecida y VAmPI) es su **laboratorio de validación**.
+Lo construido hasta ahora (la API endurecida y VAmPI) es su **laboratorio de validación**. Para que la plataforma pueda auditarlos (solo en desarrollo):
+
+```bash
+docker compose -f vulnerable/docker-compose.yml up -d
+docker compose -f docker-compose.yml -f docker-compose.lab.yml up -d --build --wait
+```
 
 ## Respaldos 3-2-1
 

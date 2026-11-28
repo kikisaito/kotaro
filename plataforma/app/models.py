@@ -18,7 +18,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, Date, FetchedValue, ForeignKey, Integer, LargeBinary, MetaData, String, Text, text
+from sqlalchemy import BigInteger, Date, FetchedValue, ForeignKey, Integer, LargeBinary, MetaData, SmallInteger, String, Text, text
 from sqlalchemy.dialects.postgresql import CITEXT, INET, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import CHAR, TIMESTAMP
@@ -130,14 +130,17 @@ class Run(Base):
 
 
 class Finding(Base):
-    """Fase 3: lo que necesita el resumen del proyecto (hallazgos abiertos por severidad)."""
+    """Fases 3 y 5: el resumen del proyecto y el cierre al borrar una identidad. Se completa en la fase 9."""
 
     __tablename__ = "findings"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    identity_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     severity: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False)
+    resolution_reason: Mapped[str | None] = mapped_column(Text)
+    resolved_at: Mapped[datetime | None] = mapped_column(TZ)
 
 
 OPEN_FINDING_STATUSES = ("new", "persistent", "regression")
@@ -207,3 +210,44 @@ class OperationVersion(Base):
     parameters: Mapped[list[Any]] = mapped_column(JSONB, nullable=False)
     security: Mapped[Any] = mapped_column(JSONB)
     schemas: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+
+
+class Identity(Base):
+    """Cuenta de prueba en la API del usuario (fase 5). La credencial va cifrada (AES-256-GCM, AAD = su id)."""
+
+    __tablename__ = "identities"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    role: Mapped[str] = mapped_column(Text, nullable=False, server_default="user")
+    role_label: Mapped[str | None] = mapped_column(Text)
+    auth_type: Mapped[str] = mapped_column(Text, nullable=False)
+    encrypted_credential: Mapped[bytes | None] = mapped_column(LargeBinary)
+    key_version: Mapped[int | None] = mapped_column(SmallInteger)
+    credential_suffix: Mapped[str | None] = mapped_column(Text)
+    field_name: Mapped[str | None] = mapped_column(Text)
+    login_operation_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="active")
+    last_tested_at: Mapped[datetime | None] = mapped_column(TZ)
+    last_test_status_code: Mapped[int | None] = mapped_column(SmallInteger)
+    deleted_at: Mapped[datetime | None] = mapped_column(TZ)
+    created_at: Mapped[datetime] = mapped_column(TZ, nullable=False, server_default=NOW)
+
+    def __repr__(self) -> str:  # nunca incluye la credencial
+        return f"<Identity {self.name!r} {self.auth_type}>"
+
+
+class Resource(Base):
+    """Un objeto de la API del usuario que pertenece a una identidad."""
+
+    __tablename__ = "resources"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True,
+                                          server_default=text("gen_random_uuid()"))
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    identity_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    resource_type: Mapped[str] = mapped_column(Text, nullable=False)
+    value: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(TZ, nullable=False, server_default=NOW)
