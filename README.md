@@ -49,6 +49,14 @@ docker compose -f vulnerable/docker-compose.yml up -d
 curl http://localhost:5000/createdb
 ```
 
+## Demo de ataques
+
+```bash
+python tests/demo.py
+```
+
+Lanza los mismos 8 ataques (BOLA, mass assignment, `_debug`, SQLi, enumeración, fuerza bruta y exceso de peticiones) contra las dos versiones y muestra los resultados lado a lado: **0/8 resistidos en VAmPI, 8/8 en la endurecida**.
+
 ## Auditorías: el antes y el después
 
 ```bash
@@ -65,6 +73,7 @@ Newman (colección de seguridad, la métrica principal), k6, Semgrep, ZAP y Nucl
 
 ## Documentación
 
+- [docs/reporte.md](docs/reporte.md): **el reporte final** (metodología, controles, métricas, limitaciones y trabajo futuro).
 - [PLAN.md](PLAN.md): el plan paso a paso, con criterios de "hecho".
 - [docs/inventario.md](docs/inventario.md): endpoints de VAmPI, riesgos verificados y contrato compartido.
 - [docs/esquema.md](docs/esquema.md): esquema de la BD, roles y decisiones de diseño.

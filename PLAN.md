@@ -515,9 +515,11 @@ Antes de subirlo se validó con `actionlint` y se simularon todos sus pasos en u
 
 ## Fase 6: Demo, reporte y entrega (día 6)
 
-1. **Script de demo** (`tests/demo.sh` o `demo.py`): corre BOLA, mass assignment, fuerza bruta y exceso de peticiones contra el puerto 5000 y luego contra el 8443, y muestra los códigos de respuesta lado a lado.
+1. **Script de demo** ([`tests/demo.py`](tests/demo.py), solo biblioteca estándar; usa `127.0.0.1` porque en Windows `localhost` prueba antes IPv6 y cada petición tarda ~2 s): corre BOLA, mass assignment, fuerza bruta y exceso de peticiones contra el puerto 5000 y luego contra el 8443, y muestra los códigos de respuesta lado a lado.
 2. **Reporte** en `docs/`: metodología, inventario, hallazgos del antes, controles implementados (con su paso de este plan), métricas comparadas, limitaciones y trabajo futuro (API5 completo, API6, API7 SSRF y rotación de secretos).
 3. **README**: diagrama, requisitos, levantar el proyecto en 3 comandos y la tabla de controles contra OWASP.
+
+Entregado: [`docs/reporte.md`](docs/reporte.md) y el [README](README.md). La demo da 0/8 ataques resistidos en VAmPI y 8/8 en la versión endurecida.
 
 ---
 
@@ -536,12 +538,12 @@ Antes de subirlo se validó con `actionlint` y se simularon todos sus pasos en u
 
 ## Checklist de controles
 
-- [ ] API1: verificación de propiedad en usuarios (403) y libros (404 uniforme, sin distinguir "no existe" de "no es tuyo")
-- [ ] API2: argon2id, JWT de 15 minutos, `alg` fijo, refresh rotatorio con detección de reuso
-- [ ] API3: `extra="forbid"` en la entrada, esquemas de salida sin campos sensibles, `_debug` eliminado
-- [ ] API4: rate limiting en Nginx y en la app, bloqueo progresivo, límite de body y paginación
-- [ ] API8: cabeceras, CORS con lista blanca, errores genéricos, TLS, sin versiones expuestas
-- [ ] API9: inventario documentado, endpoints de debug y `/createdb` eliminados
-- [ ] BD: usuario de la app con privilegios mínimos, RLS en `books`, `CHECK`s, bitácora de solo inserción y consultas parametrizadas
-- [ ] Secretos solo en `.env`, con `.env.example` en el repo
-- [ ] Logging de eventos de seguridad sin datos sensibles
+- [x] API1: verificación de propiedad en usuarios (403) y libros (404 uniforme, sin distinguir "no existe" de "no es tuyo")
+- [x] API2: argon2id, JWT de 15 minutos, `alg` fijo, refresh rotatorio con detección de reuso
+- [x] API3: `extra="forbid"` en la entrada, esquemas de salida sin campos sensibles, `_debug` eliminado
+- [x] API4: rate limiting en Nginx y en la app, bloqueo progresivo, límite de body y paginación
+- [x] API8: cabeceras, CORS con lista blanca, errores genéricos, TLS, sin versiones expuestas
+- [x] API9: inventario documentado, endpoints de debug y `/createdb` eliminados
+- [x] BD: usuario de la app con privilegios mínimos, RLS en `books`, `CHECK`s, bitácora de solo inserción y consultas parametrizadas
+- [x] Secretos solo en `.env`, con `.env.example` en el repo
+- [x] Logging de eventos de seguridad sin datos sensibles
