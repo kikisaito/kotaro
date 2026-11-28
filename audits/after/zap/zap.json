@@ -1,0 +1,757 @@
+{
+	"@programName": "ZAP",
+	"@version": "2.17.0",
+	"@generated": "Sat, 28 Nov 2026 00:29:38",
+	"created": "2026-11-28T00:29:38.068472432Z",
+	"insights":[
+		{
+			"level": "Medium",
+			"reason": "Exceeded High",
+			"site": "https://nginx:8443",
+			"key": "insight.code.4xx",
+			"description": "Percentage of responses with status code 4xx",
+			"statistic": "99"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "https://nginx:8443",
+			"key": "insight.endpoint.ctype.application/json",
+			"description": "Percentage of endpoints with content type application/json",
+			"statistic": "100"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "https://nginx:8443",
+			"key": "insight.endpoint.method.DELETE",
+			"description": "Percentage of endpoints with method DELETE",
+			"statistic": "4"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "https://nginx:8443",
+			"key": "insight.endpoint.method.GET",
+			"description": "Percentage of endpoints with method GET",
+			"statistic": "73"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "https://nginx:8443",
+			"key": "insight.endpoint.method.POST",
+			"description": "Percentage of endpoints with method POST",
+			"statistic": "13"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "https://nginx:8443",
+			"key": "insight.endpoint.method.PUT",
+			"description": "Percentage of endpoints with method PUT",
+			"statistic": "8"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "https://nginx:8443",
+			"key": "insight.endpoint.total",
+			"description": "Count of total endpoints",
+			"statistic": "45"
+		}
+	],
+	"site":[ 
+		{
+			"@name": "https://nginx:8443",
+			"@host": "nginx",
+			"@port": "8443",
+			"@ssl": "true",
+			"alerts": [ 
+				{
+					"pluginid": "100000",
+					"alertRef": "100000-1",
+					"alert": "A Client Error response code was returned by the server",
+					"name": "A Client Error response code was returned by the server",
+					"riskcode": "0",
+					"confidence": "3",
+					"riskdesc": "Informational (High)",
+					"desc": "<p>A response code of 401 was returned by the server.</p><p>This may indicate that the application is failing to handle unexpected input correctly.</p><p>Raised by the 'Alert on HTTP Response Code Error' script</p>",
+					"instances":[ 
+						{
+							"id": "8",
+							"uri": "https://nginx:8443/users/v1/name1",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/name1",
+							"method": "DELETE",
+							"param": "",
+							"attack": "",
+							"evidence": "401",
+							"otherinfo": ""
+						},
+						{
+							"id": "987",
+							"uri": "https://nginx:8443/users/v1/name1/",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/name1\/",
+							"method": "DELETE",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "20",
+							"uri": "https://nginx:8443",
+							"nodeName": "https:\/\/nginx:8443",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "117",
+							"uri": "https://nginx:8443",
+							"nodeName": "https:\/\/nginx:8443",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "1",
+							"uri": "https://nginx:8443/",
+							"nodeName": "https:\/\/nginx:8443\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "984",
+							"uri": "https://nginx:8443/",
+							"nodeName": "https:\/\/nginx:8443\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "14",
+							"uri": "https://nginx:8443/9043320993436299435",
+							"nodeName": "https:\/\/nginx:8443\/9043320993436299435",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "1124",
+							"uri": "https://nginx:8443/actuator/health",
+							"nodeName": "https:\/\/nginx:8443\/actuator\/health",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "21",
+							"uri": "https://nginx:8443/books",
+							"nodeName": "https:\/\/nginx:8443\/books",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "119",
+							"uri": "https://nginx:8443/books",
+							"nodeName": "https:\/\/nginx:8443\/books",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "994",
+							"uri": "https://nginx:8443/books/",
+							"nodeName": "https:\/\/nginx:8443\/books\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "15",
+							"uri": "https://nginx:8443/books/8672082026392609111",
+							"nodeName": "https:\/\/nginx:8443\/books\/8672082026392609111",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "11",
+							"uri": "https://nginx:8443/books/v1",
+							"nodeName": "https:\/\/nginx:8443\/books\/v1",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "401",
+							"otherinfo": ""
+						},
+						{
+							"id": "996",
+							"uri": "https://nginx:8443/books/v1/",
+							"nodeName": "https:\/\/nginx:8443\/books\/v1\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "16",
+							"uri": "https://nginx:8443/books/v1/4897994215167789119",
+							"nodeName": "https:\/\/nginx:8443\/books\/v1\/4897994215167789119",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "401",
+							"otherinfo": ""
+						},
+						{
+							"id": "13",
+							"uri": "https://nginx:8443/books/v1/bookTitle77",
+							"nodeName": "https:\/\/nginx:8443\/books\/v1\/bookTitle77",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "401",
+							"otherinfo": ""
+						},
+						{
+							"id": "995",
+							"uri": "https://nginx:8443/books/v1/bookTitle77/",
+							"nodeName": "https:\/\/nginx:8443\/books\/v1\/bookTitle77\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "734",
+							"uri": "https://nginx:8443/computeMetadata/v1/",
+							"nodeName": "https:\/\/nginx:8443\/computeMetadata\/v1\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "0",
+							"uri": "https://nginx:8443/createdb",
+							"nodeName": "https:\/\/nginx:8443\/createdb",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "999",
+							"uri": "https://nginx:8443/createdb/",
+							"nodeName": "https:\/\/nginx:8443\/createdb\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "731",
+							"uri": "https://nginx:8443/latest/meta-data/",
+							"nodeName": "https:\/\/nginx:8443\/latest\/meta-data\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "6",
+							"uri": "https://nginx:8443/me",
+							"nodeName": "https:\/\/nginx:8443\/me",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "401",
+							"otherinfo": ""
+						},
+						{
+							"id": "998",
+							"uri": "https://nginx:8443/me/",
+							"nodeName": "https:\/\/nginx:8443\/me\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "792",
+							"uri": "https://nginx:8443/metadata/instance",
+							"nodeName": "https:\/\/nginx:8443\/metadata\/instance",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "796",
+							"uri": "https://nginx:8443/metadata/v1",
+							"nodeName": "https:\/\/nginx:8443\/metadata\/v1",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "748",
+							"uri": "https://nginx:8443/opc/v1/instance/",
+							"nodeName": "https:\/\/nginx:8443\/opc\/v1\/instance\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "764",
+							"uri": "https://nginx:8443/opc/v2/instance/",
+							"nodeName": "https:\/\/nginx:8443\/opc\/v2\/instance\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "774",
+							"uri": "https://nginx:8443/opc/v2/instance/",
+							"nodeName": "https:\/\/nginx:8443\/opc\/v2\/instance\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "800",
+							"uri": "https://nginx:8443/openstack/latest/meta_data.json",
+							"nodeName": "https:\/\/nginx:8443\/openstack\/latest\/meta_data.json",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "717",
+							"uri": "https://nginx:8443/users",
+							"nodeName": "https:\/\/nginx:8443\/users",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "24",
+							"uri": "https://nginx:8443/users",
+							"nodeName": "https:\/\/nginx:8443\/users",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "1000",
+							"uri": "https://nginx:8443/users/",
+							"nodeName": "https:\/\/nginx:8443\/users\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "17",
+							"uri": "https://nginx:8443/users/5648218756738375034",
+							"nodeName": "https:\/\/nginx:8443\/users\/5648218756738375034",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "2",
+							"uri": "https://nginx:8443/users/v1",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "401",
+							"otherinfo": ""
+						},
+						{
+							"id": "1003",
+							"uri": "https://nginx:8443/users/v1/",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "18",
+							"uri": "https://nginx:8443/users/v1/2822091351882138432",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/2822091351882138432",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "401",
+							"otherinfo": ""
+						},
+						{
+							"id": "3",
+							"uri": "https://nginx:8443/users/v1/_debug",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/_debug",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "1002",
+							"uri": "https://nginx:8443/users/v1/_debug/",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/_debug\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "7",
+							"uri": "https://nginx:8443/users/v1/name1",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/name1",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "401",
+							"otherinfo": ""
+						},
+						{
+							"id": "1001",
+							"uri": "https://nginx:8443/users/v1/name1/",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/name1\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "19",
+							"uri": "https://nginx:8443/users/v1/name1/6092269739927649913",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/name1\/6092269739927649913",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "12",
+							"uri": "https://nginx:8443/books/v1",
+							"nodeName": "https:\/\/nginx:8443\/books\/v1 ()({book_title,secret})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "401",
+							"otherinfo": ""
+						},
+						{
+							"id": "25",
+							"uri": "https://nginx:8443/books/v1",
+							"nodeName": "https:\/\/nginx:8443\/books\/v1 ()({book_title,secret})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "986",
+							"uri": "https://nginx:8443/books/v1/",
+							"nodeName": "https:\/\/nginx:8443\/books\/v1\/ ()({book_title,secret})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "5",
+							"uri": "https://nginx:8443/users/v1/login",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/login ()({username,password})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "985",
+							"uri": "https://nginx:8443/users/v1/login/",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/login\/ ()({username,password})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "848",
+							"uri": "https://nginx:8443/users/v1/register",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/register ()({username,password,email})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "409",
+							"otherinfo": ""
+						},
+						{
+							"id": "4",
+							"uri": "https://nginx:8443/users/v1/register",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/register ()({username,password,email})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "29",
+							"uri": "https://nginx:8443/users/v1/register",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/register ()({username,password,email})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "990",
+							"uri": "https://nginx:8443/users/v1/register/",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/register\/ ()({username,password,email})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "9",
+							"uri": "https://nginx:8443/users/v1/name1/email",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/name1\/email ()({email})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "401",
+							"otherinfo": ""
+						},
+						{
+							"id": "30",
+							"uri": "https://nginx:8443/users/v1/name1/email",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/name1\/email ()({email})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "989",
+							"uri": "https://nginx:8443/users/v1/name1/email/",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/name1\/email\/ ()({email})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "10",
+							"uri": "https://nginx:8443/users/v1/name1/password",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/name1\/password ()({password})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "401",
+							"otherinfo": ""
+						},
+						{
+							"id": "32",
+							"uri": "https://nginx:8443/users/v1/name1/password",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/name1\/password ()({password})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "988",
+							"uri": "https://nginx:8443/users/v1/name1/password/",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/name1\/password\/ ()({password})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						}
+					],
+					"count": "56",
+					"systemic": false,
+					"solution": "",
+					"otherinfo": "",
+					"reference": "",
+					"cweid": "388",
+					"wascid": "20",
+					"sourceid": "12"
+				},
+				{
+					"pluginid": "10111",
+					"alertRef": "10111",
+					"alert": "Authentication Request Identified",
+					"name": "Authentication Request Identified",
+					"riskcode": "0",
+					"confidence": "3",
+					"riskdesc": "Informational (High)",
+					"desc": "<p>The given request has been identified as an authentication request. The 'Other Info' field contains a set of key=value lines which identify any relevant fields. If the request is in a context which has an Authentication Method set to \"Auto-Detect\" then this rule will change the authentication to match the request identified.</p>",
+					"instances":[ 
+						{
+							"id": "338",
+							"uri": "https://nginx:8443/users/v1/login",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/login ()({username,password})",
+							"method": "POST",
+							"param": "username",
+							"attack": "",
+							"evidence": "password",
+							"otherinfo": "userParam=username\nuserValue=name1\npasswordParam=password"
+						}
+					],
+					"count": "1",
+					"systemic": false,
+					"solution": "<p>This is an informational alert rather than a vulnerability and so there is nothing to fix.</p>",
+					"otherinfo": "<p>userParam=username</p><p>userValue=name1</p><p>passwordParam=password</p>",
+					"reference": "<p>https://www.zaproxy.org/docs/desktop/addons/authentication-helper/auth-req-id/</p>",
+					"cweid": "-1",
+					"wascid": "-1",
+					"sourceid": "9"
+				},
+				{
+					"pluginid": "10049",
+					"alertRef": "10049-1",
+					"alert": "Non-Storable Content",
+					"name": "Non-Storable Content",
+					"riskcode": "0",
+					"confidence": "2",
+					"riskdesc": "Informational (Medium)",
+					"desc": "<p>The response contents are not storable by caching components such as proxy servers. If the response does not contain sensitive, personal or user-specific information, it may benefit from being stored and cached, to improve performance.</p>",
+					"instances":[ 
+						{
+							"id": "345",
+							"uri": "https://nginx:8443/books/v1",
+							"nodeName": "https:\/\/nginx:8443\/books\/v1",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "no-store",
+							"otherinfo": ""
+						},
+						{
+							"id": "344",
+							"uri": "https://nginx:8443/createdb",
+							"nodeName": "https:\/\/nginx:8443\/createdb",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "no-store",
+							"otherinfo": ""
+						},
+						{
+							"id": "350",
+							"uri": "https://nginx:8443/me",
+							"nodeName": "https:\/\/nginx:8443\/me",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "no-store",
+							"otherinfo": ""
+						},
+						{
+							"id": "349",
+							"uri": "https://nginx:8443/users/v1/_debug",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/_debug",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "no-store",
+							"otherinfo": ""
+						},
+						{
+							"id": "351",
+							"uri": "https://nginx:8443/users/v1/name1/email",
+							"nodeName": "https:\/\/nginx:8443\/users\/v1\/name1\/email ()({email})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "PUT ",
+							"otherinfo": ""
+						}
+					],
+					"count": "5",
+					"systemic": true,
+					"solution": "<p>The content may be marked as storable by ensuring that the following conditions are satisfied:</p><p>The request method must be understood by the cache and defined as being cacheable (\"GET\", \"HEAD\", and \"POST\" are currently defined as cacheable)</p><p>The response status code must be understood by the cache (one of the 1XX, 2XX, 3XX, 4XX, or 5XX response classes are generally understood)</p><p>The \"no-store\" cache directive must not appear in the request or response header fields</p><p>For caching by \"shared\" caches such as \"proxy\" caches, the \"private\" response directive must not appear in the response</p><p>For caching by \"shared\" caches such as \"proxy\" caches, the \"Authorization\" header field must not appear in the request, unless the response explicitly allows it (using one of the \"must-revalidate\", \"public\", or \"s-maxage\" Cache-Control response directives)</p><p>In addition to the conditions above, at least one of the following conditions must also be satisfied by the response:</p><p>It must contain an \"Expires\" header field</p><p>It must contain a \"max-age\" response directive</p><p>For \"shared\" caches such as \"proxy\" caches, it must contain a \"s-maxage\" response directive</p><p>It must contain a \"Cache Control Extension\" that allows it to be cached</p><p>It must have a status code that is defined as cacheable by default (200, 203, 204, 206, 300, 301, 404, 405, 410, 414, 501).</p>",
+					"otherinfo": "",
+					"reference": "<p>https://datatracker.ietf.org/doc/html/rfc7234</p><p>https://datatracker.ietf.org/doc/html/rfc7231</p><p>https://www.w3.org/Protocols/rfc2616/rfc2616-sec13.html</p>",
+					"cweid": "524",
+					"wascid": "13",
+					"sourceid": "16"
+				}
+			]
+		}
+	],
+	"sequences":[
+	]
+
+}

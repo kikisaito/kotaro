@@ -1,0 +1,8 @@
+{
+  "base_url": "http://vampi-vulnerable:5000",
+  "username": "name1_2",
+  "attempts": 20,
+  "spoof_ip": true,
+  "processed": 20,
+  "throttled": 0
+}

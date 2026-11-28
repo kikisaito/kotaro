@@ -1,0 +1,4 @@
+time="2026-11-28T00:27:59Z" level=info msg="BASE_URL=https://nginx:8443 usuario=alice intentos=20 spoof_ip=false" source=console
+time="2026-11-28T00:27:59Z" level=info msg="códigos: 401,401,401,401,401,429,429,429,429,429,429,429,429,429,429,429,429,429,429,429" source=console
+time="2026-11-28T00:27:59Z" level=info msg="RESULTADO: primer 429 en el intento 6; evaluó 5 intentos antes de frenar" source=console
+{"base_url":"https://nginx:8443","username":"alice","attempts":20,"spoof_ip":false,"processed":5,"throttled":15}

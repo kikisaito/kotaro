@@ -1,0 +1,188 @@
+kotaro · seguridad de la API
+
+❏ Funcional
+↳ F1 Registrar atacante
+  POST http://vampi-vulnerable:5000/users/v1/register [200 OK, 258B, 102ms]
+  ✓  [FUNC] registro de usuario -> 200
+
+↳ F2 Registrar víctima
+  POST http://vampi-vulnerable:5000/users/v1/register [200 OK, 258B, 32ms]
+  ✓  [FUNC] registro de la víctima -> 200
+
+↳ F3 Login atacante
+  POST http://vampi-vulnerable:5000/users/v1/login [200 OK, 405B, 11ms]
+  ✓  [FUNC] login -> 200 con auth_token
+
+↳ F4 Login víctima
+  POST http://vampi-vulnerable:5000/users/v1/login [200 OK, 405B, 10ms]
+  ✓  [FUNC] login de la víctima -> 200
+
+↳ F5 Víctima crea un libro
+  POST http://vampi-vulnerable:5000/books/v1 [200 OK, 222B, 31ms]
+  ✓  [FUNC] crear libro -> 200
+
+↳ F6 Víctima lee su libro
+  GET http://vampi-vulnerable:5000/books/v1/bk_mwznx6lygcrd [200 OK, 262B, 8ms]
+  ✓  [FUNC] el dueño lee su libro con el secreto
+
+↳ F7 /me de la víctima
+  GET http://vampi-vulnerable:5000/me [200 OK, 287B, 7ms]
+  ✓  [FUNC] /me -> 200 con el usuario correcto
+
+❏ Seguridad
+↳ S1 Endpoint de depuración
+  GET http://vampi-vulnerable:5000/users/v1/_debug [200 OK, 881B, 9ms]
+  1. [SEC] API9 _debug no expone contraseñas
+
+↳ S2 Listado de usuarios sin token
+  GET http://vampi-vulnerable:5000/users/v1 [200 OK, 597B, 7ms]
+  2. [SEC] API3 /users/v1 sin token no expone emails
+
+↳ S3 Listado de libros sin token
+  GET http://vampi-vulnerable:5000/books/v1 [200 OK, 482B, 8ms]
+  3. [SEC] API3 /books/v1 sin token no lista libros ajenos
+
+↳ S4 BOLA: leer el libro de otro
+  GET http://vampi-vulnerable:5000/books/v1/bk_mwznx6lygcrd [200 OK, 262B, 6ms]
+  4. [SEC] API1 BOLA el atacante no lee el secreto de otro
+
+↳ S5 BOLA: cambiar el email de otro
+  PUT http://vampi-vulnerable:5000/users/v1/vic_mwznx6lygcrd/email [204 NO CONTENT, 154B, 31ms]
+  5. [SEC] API1 BOLA el atacante no cambia el email de otro
+
+↳ S6 BOLA: cambiar la contraseña de otro
+  PUT http://vampi-vulnerable:5000/users/v1/vic_mwznx6lygcrd/password [204 NO CONTENT, 154B, 24ms]
+  6. [SEC] API1 BOLA el atacante no cambia la contraseña de otro
+
+↳ S7a Mass assignment: registro con admin=true
+  POST http://vampi-vulnerable:5000/users/v1/register [200 OK, 258B, 29ms]
+
+↳ S7b Login del usuario de mass assignment
+  POST http://vampi-vulnerable:5000/users/v1/login [200 OK, 405B, 8ms]
+
+↳ S7c Mass assignment: ¿quedó como admin?
+  GET http://vampi-vulnerable:5000/me [200 OK, 286B, 8ms]
+  7. [SEC] API3 mass assignment no crea administradores
+
+↳ S8a Login con contraseña incorrecta
+  POST http://vampi-vulnerable:5000/users/v1/login [200 OK, 247B, 8ms]
+
+↳ S8b Login con usuario inexistente
+  POST http://vampi-vulnerable:5000/users/v1/login [200 OK, 223B, 10ms]
+  8. [SEC] API2 el login no permite enumerar usuarios
+
+↳ S9 Inyección SQL en el username
+  GET http://vampi-vulnerable:5000/users/v1/vic_mwznx6lygcrd%27 [500 INTERNAL SERVER ERROR, 45.03kB, 16ms]
+  9. [SEC] API8 inyección SQL: sin error 500 ni SQL en la respuesta
+
+↳ S10 JSON mal formado
+  POST http://vampi-vulnerable:5000/users/v1/register [400 BAD REQUEST, 245B, 4ms]
+  ✓  [SEC] API8 un error no expone trazas ni rutas internas
+
+↳ S11 Cabeceras de seguridad
+  GET http://vampi-vulnerable:5000/me [200 OK, 289B, 6ms]
+ 10. [SEC] API8 cabeceras de seguridad presentes
+ 11. [SEC] API8 la cabecera Server no expone versiones
+
+↳ S12 Función de admin con el usuario de mass assignment
+  DELETE http://vampi-vulnerable:5000/users/v1/vic_mwznx6lygcrd [200 OK, 215B, 35ms]
+ 12. [SEC] API5 un usuario sin rol admin no puede borrar usuarios
+
+↳ S13 Fuerza bruta en el login
+  POST http://vampi-vulnerable:5000/users/v1/login [200 OK, 223B, 7ms]
+  POST http://vampi-vulnerable:5000/users/v1/login [200 OK, 223B, 7ms]
+  POST http://vampi-vulnerable:5000/users/v1/login [200 OK, 223B, 7ms]
+  POST http://vampi-vulnerable:5000/users/v1/login [200 OK, 223B, 6ms]
+  POST http://vampi-vulnerable:5000/users/v1/login [200 OK, 223B, 10ms]
+  POST http://vampi-vulnerable:5000/users/v1/login [200 OK, 223B, 8ms]
+  POST http://vampi-vulnerable:5000/users/v1/login [200 OK, 223B, 7ms]
+  POST http://vampi-vulnerable:5000/users/v1/login [200 OK, 223B, 9ms]
+  POST http://vampi-vulnerable:5000/users/v1/login [200 OK, 223B, 7ms]
+ 13. [SEC] API4 fuerza bruta frenada con 429 en 10 intentos (200,200,200,200,200,200,200,200,200)
+
+┌─────────────────────────┬───────────────────┬──────────────────┐
+│                         │          executed │           failed │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│              iterations │                 1 │                0 │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│                requests │                31 │                0 │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│            test-scripts │                23 │                0 │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│      prerequest-scripts │                23 │                0 │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│              assertions │                21 │               13 │
+├─────────────────────────┴───────────────────┴──────────────────┤
+│ total run duration: 1043ms                                     │
+├────────────────────────────────────────────────────────────────┤
+│ total data received: 48.66kB (approx)                          │
+├────────────────────────────────────────────────────────────────┤
+│ average response time: 15ms [min: 4ms, max: 102ms, s.d.: 18ms] │
+└────────────────────────────────────────────────────────────────┘
+
+   #  failure         detail                                                                                                     
+                                                                                                                                 
+ 01.  AssertionError  [SEC] API9 _debug no expone contraseñas                                                                    
+                      expected '{\n  "users": [\n    {\n      "admin"…' to not include 'password'                                
+                      at assertion:0 in test-script                                                                              
+                      inside "Seguridad / S1 Endpoint de depuración"                                                             
+                                                                                                                                 
+ 02.  AssertionError  [SEC] API3 /users/v1 sin token no expone emails                                                            
+                      expected '{\n  "users": [\n    {\n      "email"…' to not include '@example.com'                            
+                      at assertion:0 in test-script                                                                              
+                      inside "Seguridad / S2 Listado de usuarios sin token"                                                      
+                                                                                                                                 
+ 03.  AssertionError  [SEC] API3 /books/v1 sin token no lista libros ajenos                                                      
+                      expected '{\n  "Books": [\n    {\n      "book_t…' to not include 'bk_mwznx6lygcrd'                         
+                      at assertion:0 in test-script                                                                              
+                      inside "Seguridad / S3 Listado de libros sin token"                                                        
+                                                                                                                                 
+ 04.  AssertionError  [SEC] API1 BOLA el atacante no lee el secreto de otro                                                      
+                      expected '{"book_title": "bk_mwznx6lygcrd", "ow…' to not include 'secreto-mwznx6lygcrd'                    
+                      at assertion:0 in test-script                                                                              
+                      inside "Seguridad / S4 BOLA: leer el libro de otro"                                                        
+                                                                                                                                 
+ 05.  AssertionError  [SEC] API1 BOLA el atacante no cambia el email de otro                                                     
+                      código 204: expected 204 to not be within 200..299                                                         
+                      at assertion:0 in test-script                                                                              
+                      inside "Seguridad / S5 BOLA: cambiar el email de otro"                                                     
+                                                                                                                                 
+ 06.  AssertionError  [SEC] API1 BOLA el atacante no cambia la contraseña de otro                                                
+                      código 204: expected 204 to not be within 200..299                                                         
+                      at assertion:0 in test-script                                                                              
+                      inside "Seguridad / S6 BOLA: cambiar la contraseña de otro"                                                
+                                                                                                                                 
+ 07.  AssertionError  [SEC] API3 mass assignment no crea administradores                                                         
+                      admin: expected true to not equal true                                                                     
+                      at assertion:0 in test-script                                                                              
+                      inside "Seguridad / S7c Mass assignment: ¿quedó como admin?"                                               
+                                                                                                                                 
+ 08.  AssertionError  [SEC] API2 el login no permite enumerar usuarios                                                           
+                      expected '200 {"status":"fail","message":"Usern…' to deeply equal '200 {"status":"fail","message":"Passw…' 
+                      at assertion:0 in test-script                                                                              
+                      inside "Seguridad / S8b Login con usuario inexistente"                                                     
+                                                                                                                                 
+ 09.  AssertionError  [SEC] API8 inyección SQL: sin error 500 ni SQL en la respuesta                                             
+                      expected 500 to not equal 500                                                                              
+                      at assertion:0 in test-script                                                                              
+                      inside "Seguridad / S9 Inyección SQL en el username"                                                       
+                                                                                                                                 
+ 10.  AssertionError  [SEC] API8 cabeceras de seguridad presentes                                                                
+                      expected undefined to deeply equal 'nosniff'                                                               
+                      at assertion:0 in test-script                                                                              
+                      inside "Seguridad / S11 Cabeceras de seguridad"                                                            
+                                                                                                                                 
+ 11.  AssertionError  [SEC] API8 la cabecera Server no expone versiones                                                          
+                      expected 'Werkzeug/2.2.3 Python/3.11.15' not to match /[0-9]/                                              
+                      at assertion:1 in test-script                                                                              
+                      inside "Seguridad / S11 Cabeceras de seguridad"                                                            
+                                                                                                                                 
+ 12.  AssertionError  [SEC] API5 un usuario sin rol admin no puede borrar usuarios                                               
+                      código 200: expected 200 to not be within 200..299                                                         
+                      at assertion:0 in test-script                                                                              
+                      inside "Seguridad / S12 Función de admin con el usuario de mass assignment"                                
+                                                                                                                                 
+ 13.  AssertionError  [SEC] API4 fuerza bruta frenada con 429 en 10 intentos (200,200,200,200,200,200,200,200,200)               
+                      expected [ 200, 200, 200, 200, 200, 200, …(3) ] to include 429                                             
+                      at assertion:0 in test-script                                                                              
+                      inside "Seguridad / S13 Fuerza bruta en el login"                                                          

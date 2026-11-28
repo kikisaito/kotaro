@@ -1,0 +1,4 @@
+time="2026-11-28T00:19:08Z" level=info msg="BASE_URL=http://vampi-vulnerable:5000 usuario=name1_2 intentos=20 spoof_ip=true" source=console
+time="2026-11-28T00:19:08Z" level=info msg="códigos: 200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200" source=console
+time="2026-11-28T00:19:08Z" level=info msg="RESULTADO: ningún 429; la API evaluó los 20 intentos" source=console
+{"base_url":"http://vampi-vulnerable:5000","username":"name1_2","attempts":20,"spoof_ip":true,"processed":20,"throttled":0}

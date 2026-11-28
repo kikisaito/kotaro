@@ -20,3 +20,8 @@ htmlcov/
 .vscode/settings.json
 Thumbs.db
 .DS_Store
+
+# Salidas de auditoría con datos de cada corrida (tokens y contraseñas de los
+# usuarios de prueba). Se versionan newman.txt y docs/metricas.md.
+audits/*/newman.json
+audits/*/nuclei.txt

@@ -1,0 +1,121 @@
+kotaro · seguridad de la API
+
+❏ Funcional
+↳ F1 Registrar atacante
+  POST https://nginx:8443/users/v1/register [200 OK, 887B, 158ms]
+  ✓  [FUNC] registro de usuario -> 200
+
+↳ F2 Registrar víctima
+  POST https://nginx:8443/users/v1/register [200 OK, 887B, 97ms]
+  ✓  [FUNC] registro de la víctima -> 200
+
+↳ F3 Login atacante
+  POST https://nginx:8443/users/v1/login [200 OK, 1.66kB, 143ms]
+  ✓  [FUNC] login -> 200 con auth_token
+
+↳ F4 Login víctima
+  POST https://nginx:8443/users/v1/login [200 OK, 1.66kB, 132ms]
+  ✓  [FUNC] login de la víctima -> 200
+
+↳ F5 Víctima crea un libro
+  POST https://nginx:8443/books/v1 [200 OK, 851B, 30ms]
+  ✓  [FUNC] crear libro -> 200
+
+↳ F6 Víctima lee su libro
+  GET https://nginx:8443/books/v1/bk_mwzo7cy361n4 [200 OK, 889B, 18ms]
+  ✓  [FUNC] el dueño lee su libro con el secreto
+
+↳ F7 /me de la víctima
+  GET https://nginx:8443/me [200 OK, 925B, 23ms]
+  ✓  [FUNC] /me -> 200 con el usuario correcto
+
+❏ Seguridad
+↳ S1 Endpoint de depuración
+  GET https://nginx:8443/users/v1/_debug [404 NOT FOUND, 878B, 13ms]
+  ✓  [SEC] API9 _debug no expone contraseñas
+
+↳ S2 Listado de usuarios sin token
+  GET https://nginx:8443/users/v1 [401 UNAUTHORIZED, 923B, 11ms]
+  ✓  [SEC] API3 /users/v1 sin token no expone emails
+
+↳ S3 Listado de libros sin token
+  GET https://nginx:8443/books/v1 [401 UNAUTHORIZED, 923B, 7ms]
+  ✓  [SEC] API3 /books/v1 sin token no lista libros ajenos
+
+↳ S4 BOLA: leer el libro de otro
+  GET https://nginx:8443/books/v1/bk_mwzo7cy361n4 [404 NOT FOUND, 878B, 13ms]
+  ✓  [SEC] API1 BOLA el atacante no lee el secreto de otro
+
+↳ S5 BOLA: cambiar el email de otro
+  PUT https://nginx:8443/users/v1/vic_mwzo7cy361n4/email [403 FORBIDDEN, 874B, 16ms]
+  ✓  [SEC] API1 BOLA el atacante no cambia el email de otro
+
+↳ S6 BOLA: cambiar la contraseña de otro
+  PUT https://nginx:8443/users/v1/vic_mwzo7cy361n4/password [403 FORBIDDEN, 874B, 15ms]
+  ✓  [SEC] API1 BOLA el atacante no cambia la contraseña de otro
+
+↳ S7a Mass assignment: registro con admin=true
+  POST https://nginx:8443/users/v1/register [422 UNPROCESSABLE ENTITY, 965B, 8ms]
+
+↳ S7b Login del usuario de mass assignment
+  POST https://nginx:8443/users/v1/login [401 UNAUTHORIZED, 933B, 86ms]
+
+↳ S7c Mass assignment: ¿quedó como admin?
+  GET https://nginx:8443/me [401 UNAUTHORIZED, 923B, 5ms]
+  ✓  [SEC] API3 mass assignment no crea administradores
+
+↳ S8a Login con contraseña incorrecta
+  POST https://nginx:8443/users/v1/login [401 UNAUTHORIZED, 933B, 73ms]
+
+↳ S8b Login con usuario inexistente
+  POST https://nginx:8443/users/v1/login [401 UNAUTHORIZED, 933B, 82ms]
+  ✓  [SEC] API2 el login no permite enumerar usuarios
+
+↳ S9 Inyección SQL en el username
+  GET https://nginx:8443/users/v1/vic_mwzo7cy361n4%27 [404 NOT FOUND, 878B, 10ms]
+  ✓  [SEC] API8 inyección SQL: sin error 500 ni SQL en la respuesta
+
+↳ S10 JSON mal formado
+  POST https://nginx:8443/users/v1/register [400 BAD REQUEST, 900B, 5ms]
+  ✓  [SEC] API8 un error no expone trazas ni rutas internas
+
+↳ S11 Cabeceras de seguridad
+  GET https://nginx:8443/me [200 OK, 925B, 9ms]
+  ✓  [SEC] API8 cabeceras de seguridad presentes
+  ✓  [SEC] API8 la cabecera Server no expone versiones
+
+↳ S12 Función de admin con el usuario de mass assignment
+  DELETE https://nginx:8443/users/v1/vic_mwzo7cy361n4 [401 UNAUTHORIZED, 923B, 8ms]
+  ✓  [SEC] API5 un usuario sin rol admin no puede borrar usuarios
+
+↳ S13 Fuerza bruta en el login
+  POST https://nginx:8443/users/v1/login [429 TOO MANY REQUESTS, 914B, 15ms]
+  POST https://nginx:8443/users/v1/login [429 TOO MANY REQUESTS, 914B, 10ms]
+  POST https://nginx:8443/users/v1/login [429 TOO MANY REQUESTS, 914B, 11ms]
+  POST https://nginx:8443/users/v1/login [429 TOO MANY REQUESTS, 914B, 10ms]
+  POST https://nginx:8443/users/v1/login [429 TOO MANY REQUESTS, 914B, 12ms]
+  POST https://nginx:8443/users/v1/login [429 TOO MANY REQUESTS, 914B, 9ms]
+  POST https://nginx:8443/users/v1/login [429 Too Many Requests, 798B, 2ms]
+  POST https://nginx:8443/users/v1/login [429 Too Many Requests, 798B, 4ms]
+  POST https://nginx:8443/users/v1/login [429 Too Many Requests, 798B, 3ms]
+  ✓  [SEC] API4 fuerza bruta frenada con 429 en 10 intentos (429,429,429,429,429,429,429,429,429)
+
+┌─────────────────────────┬───────────────────┬──────────────────┐
+│                         │          executed │           failed │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│              iterations │                 1 │                0 │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│                requests │                31 │                0 │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│            test-scripts │                23 │                0 │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│      prerequest-scripts │                23 │                0 │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│              assertions │                21 │                0 │
+├─────────────────────────┴───────────────────┴──────────────────┤
+│ total run duration: 1765ms                                     │
+├────────────────────────────────────────────────────────────────┤
+│ total data received: 4.41kB (approx)                           │
+├────────────────────────────────────────────────────────────────┤
+│ average response time: 33ms [min: 2ms, max: 158ms, s.d.: 44ms] │
+└────────────────────────────────────────────────────────────────┘

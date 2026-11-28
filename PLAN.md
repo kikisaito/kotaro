@@ -445,16 +445,30 @@ docker compose --profile test rm -sf db-test     # al terminar
 
 ## Fase 4: Auditorías y métricas (días 2 y 5)
 
+Todo se corre con un script reproducible, en contenedores unidos a la red Docker de cada versión (solo cambia la URL base):
+
+```bash
+bash audits/run.sh before        # VAmPI       -> audits/before/
+bash audits/run.sh after         # endurecida  -> audits/after/
+python audits/summarize.py --write   # -> docs/metricas.md
+```
+
+- Herramientas: `newman k6 semgrep zap nuclei` (se pueden pasar solo algunas: `bash audits/run.sh after newman k6`).
+- Mismas imágenes en las dos fases, registradas por digest en `audits/<fase>/VERSIONS.md`. Las plantillas de Nuclei se descargan una vez en un volumen y la fase `after` reutiliza exactamente las mismas.
+- En la fase `after`, el script espera 61 s entre herramientas que hacen login, para que el límite de 5/min de una no contamine a la siguiente.
+- La colección de Newman ([`tests/postman/`](tests/postman/)) tiene 7 pruebas `[FUNC]` (deben pasar en ambas) y 14 `[SEC]` que afirman el resultado seguro. Para correrla desde el host con `npx newman`, sobrescribe la URL: `--env-var base_url=http://localhost:5000` o `https://localhost:8443 --insecure`.
+- Hallazgos en [`docs/hallazgos.md`](docs/hallazgos.md); métricas en [`docs/metricas.md`](docs/metricas.md).
+
 ### 4.1 El "antes" (VAmPI, puerto 5000)
 
 Guarda todo en `audits/before/` con fecha y versión de cada herramienta:
 
-1. **ZAP**: `zap-api-scan.py -t docs/openapi-vampi.yml -f openapi -O http://host.docker.internal:5000 -r zap.html -J zap.json`
-   - `-O` sobrescribe el `servers` de la especificación, para apuntar a la versión que toca. Desde el contenedor de ZAP, `localhost` es el propio contenedor: usa `host.docker.internal` (o la red de Compose).
-   - Para cubrir los endpoints con auth, pasa un token con `-z "-config replacer.full_list(0).matchtype=REQ_HEADER -config replacer.full_list(0).matchstr=Authorization -config replacer.full_list(0).replacement='Bearer <token>'"`. Obtén el token con un login justo antes y anota que caduca a los 15 minutos en la versión endurecida.
-2. **Nuclei**: `nuclei -u <url> -tags exposure,misconfig,token,jwt,cors -jsonl -o nuclei.jsonl`. Anota la versión de las plantillas (`nuclei -templates-version`) y fíjala con `-ud` a una copia local para que el "después" use exactamente las mismas.
+1. **ZAP**: `zap-api-scan.py -t openapi.yml -f openapi -O <url de la fase> -r zap.html -J zap.json -w zap.md -I`
+   - `-O` sobrescribe el `servers` de la especificación. ZAP corre unido a la red Docker de cada versión (`http://vampi-vulnerable:5000` o `https://nginx:8443`).
+   - **Sin autenticación en ambas fases** (mismos parámetros). El escaneo autenticado (con `-z "-config replacer..."`) queda como trabajo futuro: el JWT de VAmPI dura 60 s, menos que un escaneo activo.
+2. **Nuclei**: `nuclei -u <url> -tags exposure,misconfig,token,jwt,cors,sqli,debug,tech -jsonl -o nuclei.jsonl`, con las plantillas de un volumen compartido por las dos fases.
 3. **Semgrep**: `semgrep --config p/python --config p/flask --json` sobre `audits/before/vampi-src/` (el clon del paso 0.3).
-4. **k6**: cuenta cuántos intentos de login acepta por minuto.
+4. **k6**: 20 intentos de login fallidos, desde la misma IP y rotando `X-Forwarded-For`; cuenta cuántos evalúa la API antes del primer 429.
 5. **Newman**: la colección de seguridad con el environment `vuln`.
 6. Tabla de hallazgos en `docs/hallazgos.md`, mapeada al OWASP API Top 10 (2023) con su severidad. El SQLi se mapea a API8:2023 con una nota, porque en 2023 la inyección dejó de ser una categoría propia.
 

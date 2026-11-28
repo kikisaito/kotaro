@@ -47,11 +47,23 @@ docker compose -f vulnerable/docker-compose.yml up -d
 curl http://localhost:5000/createdb
 ```
 
+## Auditorías: el antes y el después
+
+```bash
+bash audits/run.sh before            # VAmPI       -> audits/before/
+bash audits/run.sh after             # endurecida  -> audits/after/
+python audits/summarize.py --write   # -> docs/metricas.md
+```
+
+Newman (colección de seguridad, la métrica principal), k6, Semgrep, ZAP y Nuclei, con las mismas imágenes y parámetros contra las dos versiones. Resultados en [docs/metricas.md](docs/metricas.md) y [docs/hallazgos.md](docs/hallazgos.md).
+
 ## Documentación
 
 - [PLAN.md](PLAN.md): el plan paso a paso, con criterios de "hecho".
 - [docs/inventario.md](docs/inventario.md): endpoints de VAmPI, riesgos verificados y contrato compartido.
 - [docs/esquema.md](docs/esquema.md): esquema de la BD, roles y decisiones de diseño.
+- [docs/hallazgos.md](docs/hallazgos.md): hallazgos de VAmPI mapeados a OWASP y el control que los cierra.
+- [docs/metricas.md](docs/metricas.md): métricas comparadas del antes y el después.
 
 ## Controles implementados (OWASP API Security Top 10, 2023)
 

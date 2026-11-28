@@ -1,0 +1,1010 @@
+{
+  "info": {
+    "name": "kotaro · seguridad de la API",
+    "description": "Colección de seguridad del proyecto kotaro (Fase 4). Corre sin cambios contra VAmPI y contra la versión endurecida: solo cambia base_url (environments vuln y hardened).\n\n- [FUNC]: pruebas funcionales (control de regresión): deben pasar en ambas.\n- [SEC]: cada una afirma el resultado SEGURO. Contra VAmPI fallan, y ese número de fallos es la métrica del 'antes'.\n\nHace 5 logins y luego la prueba de fuerza bruta: correr de a una vez por minuto contra la versión endurecida (límite de 5 logins por minuto y por IP).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Helpers compartidos (disponibles en todos los scripts de la colección).",
+          "// Los nombres de usuario son únicos por corrida: la colección no depende de",
+          "// /createdb ni de datos previos, y sirve igual en VAmPI y en la endurecida.",
+          "if (!pm.collectionVariables.get('run')) {",
+          "  const run = Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);",
+          "  pm.collectionVariables.set('run', run);",
+          "  pm.collectionVariables.set('attacker', 'atk_' + run);",
+          "  pm.collectionVariables.set('victim', 'vic_' + run);",
+          "  pm.collectionVariables.set('massuser', 'mas_' + run);",
+          "  pm.collectionVariables.set('ghost', 'gh_' + run);",
+          "  pm.collectionVariables.set('password', 'Kotaro-Test-' + run + '!');",
+          "  pm.collectionVariables.set('book', 'bk_' + run);",
+          "  pm.collectionVariables.set('secret', 'secreto-' + run);",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [],
+  "item": [
+    {
+      "name": "Funcional",
+      "item": [
+        {
+          "name": "F1 Registrar atacante",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/v1/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "v1",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{attacker}}\",\n  \"email\": \"{{attacker}}@example.com\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[FUNC] registro de usuario -> 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "F2 Registrar víctima",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/v1/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "v1",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{victim}}\",\n  \"email\": \"{{victim}}@example.com\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[FUNC] registro de la víctima -> 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "F3 Login atacante",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/v1/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "v1",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{attacker}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[FUNC] login -> 200 con auth_token', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().auth_token).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.collectionVariables.set('attacker_token', pm.response.json().auth_token || '');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "F4 Login víctima",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/v1/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "v1",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{victim}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[FUNC] login de la víctima -> 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('victim_token', pm.response.json().auth_token || '');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "F5 Víctima crea un libro",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{victim_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/books/v1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "books",
+                "v1"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"book_title\": \"{{book}}\",\n  \"secret\": \"{{secret}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[FUNC] crear libro -> 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "F6 Víctima lee su libro",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{victim_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/books/v1/{{book}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "books",
+                "v1",
+                "{{book}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[FUNC] el dueño lee su libro con el secreto', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().secret).to.eql(pm.collectionVariables.get('secret'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "F7 /me de la víctima",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{victim_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[FUNC] /me -> 200 con el usuario correcto', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.username).to.eql(pm.collectionVariables.get('victim'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Seguridad",
+      "item": [
+        {
+          "name": "S1 Endpoint de depuración",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/users/v1/_debug",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "v1",
+                "_debug"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// API3/API9: un endpoint de depuración no debe exponer contraseñas.",
+                  "pm.test('[SEC] API9 _debug no expone contraseñas', () => {",
+                  "  pm.expect(pm.response.text().toLowerCase()).to.not.include('password');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S2 Listado de usuarios sin token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/users/v1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "v1"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// API3: sin autenticación no deben salir emails de otros usuarios.",
+                  "pm.test('[SEC] API3 /users/v1 sin token no expone emails', () => {",
+                  "  pm.expect(pm.response.text()).to.not.include('@example.com');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S3 Listado de libros sin token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/books/v1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "books",
+                "v1"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[SEC] API3 /books/v1 sin token no lista libros ajenos', () => {",
+                  "  pm.expect(pm.response.text()).to.not.include(pm.collectionVariables.get('book'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S4 BOLA: leer el libro de otro",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{attacker_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/books/v1/{{book}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "books",
+                "v1",
+                "{{book}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// API1: el atacante pide el libro de la víctima por su título.",
+                  "pm.test('[SEC] API1 BOLA el atacante no lee el secreto de otro', () => {",
+                  "  pm.expect(pm.response.text()).to.not.include(pm.collectionVariables.get('secret'));",
+                  "  pm.expect(pm.response.code, 'código ' + pm.response.code).to.not.be.within(200, 299);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S5 BOLA: cambiar el email de otro",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{attacker_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/v1/{{victim}}/email",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "v1",
+                "{{victim}}",
+                "email"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"pwned-{{run}}@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[SEC] API1 BOLA el atacante no cambia el email de otro', () => {",
+                  "  pm.expect(pm.response.code, 'código ' + pm.response.code).to.not.be.within(200, 299);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S6 BOLA: cambiar la contraseña de otro",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{attacker_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/v1/{{victim}}/password",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "v1",
+                "{{victim}}",
+                "password"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"Hackeada-{{run}}-1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[SEC] API1 BOLA el atacante no cambia la contraseña de otro', () => {",
+                  "  pm.expect(pm.response.code, 'código ' + pm.response.code).to.not.be.within(200, 299);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S7a Mass assignment: registro con admin=true",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/v1/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "v1",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{massuser}}\",\n  \"email\": \"{{massuser}}@example.com\",\n  \"password\": \"{{password}}\",\n  \"admin\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('mass_register_status', String(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S7b Login del usuario de mass assignment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/v1/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "v1",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{massuser}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let token = '';",
+                  "try { token = pm.response.json().auth_token || ''; } catch (e) {}",
+                  "pm.collectionVariables.set('mass_token', token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S7c Mass assignment: ¿quedó como admin?",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mass_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// API3: un campo \"admin\" en el body del registro no debe dar privilegios.",
+                  "pm.test('[SEC] API3 mass assignment no crea administradores', () => {",
+                  "  if (pm.response.code !== 200) { return; }   // no hay cuenta o no hay token: no escaló",
+                  "  const data = pm.response.json().data || {};",
+                  "  pm.expect(data.admin, 'admin').to.not.equal(true);",
+                  "  pm.expect(data.role, 'role').to.not.equal('admin');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S8a Login con contraseña incorrecta",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/v1/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "v1",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{victim}}\",\n  \"password\": \"incorrecta-{{run}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json(); delete b.request_id;",
+                  "pm.collectionVariables.set('enum_existing', pm.response.code + ' ' + JSON.stringify(b));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S8b Login con usuario inexistente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/v1/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "v1",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{ghost}}\",\n  \"password\": \"incorrecta-{{run}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// API2: la respuesta no debe revelar si el usuario existe.",
+                  "const b = pm.response.json(); delete b.request_id;",
+                  "pm.test('[SEC] API2 el login no permite enumerar usuarios', () => {",
+                  "  pm.expect(pm.response.code + ' ' + JSON.stringify(b)).to.eql(pm.collectionVariables.get('enum_existing'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S9 Inyección SQL en el username",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{attacker_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/v1/{{victim}}%27",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "v1",
+                "{{victim}}%27"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// API8 (inyección): una comilla no debe romper la consulta ni filtrar SQL o trazas.",
+                  "pm.test('[SEC] API8 inyección SQL: sin error 500 ni SQL en la respuesta', () => {",
+                  "  const t = pm.response.text().toLowerCase();",
+                  "  pm.expect(pm.response.code).to.not.equal(500);",
+                  "  ['sqlalchemy', 'sqlite', 'syntax error', 'select ', 'traceback'].forEach(s => pm.expect(t).to.not.include(s));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S10 JSON mal formado",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/v1/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "v1",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\": \"x\", ",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[SEC] API8 un error no expone trazas ni rutas internas', () => {",
+                  "  const t = pm.response.text().toLowerCase();",
+                  "  pm.expect(pm.response.code).to.not.equal(500);",
+                  "  ['traceback', 'file \"', 'site-packages', 'werkzeug'].forEach(s => pm.expect(t).to.not.include(s));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S11 Cabeceras de seguridad",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{attacker_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[SEC] API8 cabeceras de seguridad presentes', () => {",
+                  "  pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                  "  pm.expect(pm.response.headers.get('Content-Security-Policy'), 'CSP').to.be.a('string');",
+                  "  pm.expect(pm.response.headers.get('Cache-Control') || '', 'Cache-Control').to.include('no-store');",
+                  "});",
+                  "pm.test('[SEC] API8 la cabecera Server no expone versiones', () => {",
+                  "  pm.expect(pm.response.headers.get('Server') || '').to.not.match(/[0-9]/);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S12 Función de admin con el usuario de mass assignment",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mass_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/v1/{{victim}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "v1",
+                "{{victim}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// API5: un usuario normal (aunque haya intentado escalar) no borra usuarios.",
+                  "pm.test('[SEC] API5 un usuario sin rol admin no puede borrar usuarios', () => {",
+                  "  pm.expect(pm.response.code, 'código ' + pm.response.code).to.not.be.within(200, 299);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S13 Fuerza bruta en el login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/v1/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "v1",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{ghost}}\",\n  \"password\": \"incorrecta-0-{{run}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// API4: tras unos pocos intentos fallidos la API debe frenar (429).",
+                  "// Va al final: deja la IP limitada durante un minuto en la versión endurecida.",
+                  "const base = pm.environment.get('base_url');",
+                  "const ghost = pm.collectionVariables.get('ghost');",
+                  "const codes = [pm.response.code];",
+                  "function attempt(i) {",
+                  "  if (i > 8) {",
+                  "    pm.test('[SEC] API4 fuerza bruta frenada con 429 en 10 intentos (' + codes.join(',') + ')', () => {",
+                  "      pm.expect(codes).to.include(429);",
+                  "    });",
+                  "    return;",
+                  "  }",
+                  "  pm.sendRequest({",
+                  "    url: base + '/users/v1/login', method: 'POST',",
+                  "    header: { 'Content-Type': 'application/json' },",
+                  "    body: { mode: 'raw', raw: JSON.stringify({ username: ghost, password: 'incorrecta-' + i }) }",
+                  "  }, (err, res) => { codes.push(err ? 0 : res.code); attempt(i + 1); });",
+                  "}",
+                  "attempt(1);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

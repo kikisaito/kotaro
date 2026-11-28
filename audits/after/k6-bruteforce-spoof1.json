@@ -1,0 +1,8 @@
+{
+  "base_url": "https://nginx:8443",
+  "username": "alice_2",
+  "attempts": 20,
+  "spoof_ip": true,
+  "processed": 5,
+  "throttled": 15
+}
