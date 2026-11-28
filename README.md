@@ -45,6 +45,16 @@ bash scripts/restore-test.sh                          # restauración verificada
 
 Respaldos cifrados con `age` (el servidor cifra con la llave pública y no puede descifrar), rol de BD de solo lectura, retención de 7 copias y una copia fuera del sitio por `rclone`. **Guarda la llave privada `backups/keys/kotaro-backup.key` fuera de este equipo.** Detalle en [docs/respaldos.md](docs/respaldos.md).
 
+## Respuesta a incidentes
+
+```bash
+bash scripts/ir/report.sh 24                     # detección: resumen y reglas de alerta (código 2 si hay alertas)
+bash scripts/ir/revoke-user.sh <usuario> 60      # contención: corta todas sus sesiones y bloquea la cuenta
+bash scripts/ir/block-ip.sh <ip> "motivo"        # contención: bloquea una IP en Nginx (--remove, --list)
+```
+
+Plan, playbooks y simulacros en [docs/respuesta-incidentes.md](docs/respuesta-incidentes.md).
+
 ## Pruebas automatizadas
 
 ```bash
@@ -94,6 +104,8 @@ Antes de cada commit, `pre-commit` busca secretos y claves privadas (`pip instal
 - [docs/hallazgos.md](docs/hallazgos.md): hallazgos de VAmPI mapeados a OWASP y el control que los cierra.
 - [docs/metricas.md](docs/metricas.md): métricas comparadas del antes y el después.
 - [docs/pruebas-estres.md](docs/pruebas-estres.md): pruebas de estrés por módulo, escenarios no esperados (entradas maliciosas, concurrencia) y resiliencia ante caídas.
+- [docs/politicas.md](docs/politicas.md): políticas de acceso, parches y secretos, con roles y cómo se comprueba cada regla.
+- [docs/respuesta-incidentes.md](docs/respuesta-incidentes.md): plan de respuesta a incidentes, playbooks y simulacros ensayados.
 - [docs/respaldos.md](docs/respaldos.md): política y procedimiento de respaldos (3-2-1, llaves, RPO/RTO, restauración).
 - [docs/cumplimiento.md](docs/cumplimiento.md): evaluación frente a OWASP, ISO/IEC 27002:2022 y el checklist de seguridad, con hoja de ruta.
 

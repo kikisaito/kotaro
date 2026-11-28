@@ -28,3 +28,6 @@ audits/*/nuclei.txt
 
 # Respaldos cifrados y la llave privada de age: nunca al repositorio.
 backups/
+
+# Bloqueos de IP de la respuesta a incidentes: datos operativos, no se versionan.
+nginx/blocklist/*.conf

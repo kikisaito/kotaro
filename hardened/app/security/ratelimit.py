@@ -60,9 +60,24 @@ def login_username_key() -> str:
     return f"login-user-ip:{_ip()}"
 
 
+def breach_detail(key: str) -> dict:
+    """Qué límite saltó y, si es el del login por username, contra qué cuenta.
+
+    La clave del limitador es como "LIMITER/login-user:bob/auth.login/5/1/minute".
+    Antes solo se guardaba "LIMITER/login-user" y se perdía la cuenta atacada:
+    en el simulacro de fuerza bruta distribuida (PB-2), 4 de 6 atacantes solo
+    dejaron eventos rate_limited y no se podían asociar a la víctima.
+    """
+    scope, _, rest = key.partition(":")
+    detail = {"scope": scope.removeprefix("LIMITER/")}
+    if detail["scope"] == "login-user":
+        detail["target"] = rest.split("/", 1)[0][:64]
+    return detail
+
+
 def _on_breach(limit: RequestLimit) -> None:
     session = get_session()
-    record_event(session, "rate_limited", None, limit=str(limit.limit), key=limit.key.split(":")[0])
+    record_event(session, "rate_limited", None, limit=str(limit.limit), **breach_detail(limit.key))
     session.commit()
 
 

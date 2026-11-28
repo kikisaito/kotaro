@@ -218,3 +218,22 @@ class TestSecurityLogging:
 
         cleaned = _clean({"password": "x", "refresh_token": "y", "reason": "ok", "hash": "z"})
         assert cleaned == {"reason": "ok"}
+
+
+class TestRateLimitEvidence:
+    """Lección del simulacro PB-2: el evento debe decir qué cuenta se atacaba."""
+
+    def test_breach_detail_keeps_the_target_account(self):
+        from app.security.ratelimit import breach_detail
+
+        assert breach_detail("LIMITER/login-user:bob/auth.login/5/1/minute") == {
+            "scope": "login-user", "target": "bob"}
+        assert breach_detail("LIMITER/login-ip:10.0.0.1/auth.login/5/1/minute") == {"scope": "login-ip"}
+        assert breach_detail("LIMITER/user:abc/x")["scope"] == "user"
+
+    def test_rate_limited_event_records_the_target(self, client, make_user, db_scalar):
+        user = make_user()
+        for _ in range(6):
+            Api(client).login(user, "mala")
+        assert db_scalar("SELECT count(*) FROM kotaro.security_events WHERE event_type = 'rate_limited' "
+                         "AND detail->>'target' = :u", u=user.username.lower()) >= 1

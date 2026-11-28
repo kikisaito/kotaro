@@ -103,6 +103,7 @@ services:
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/certs:/etc/nginx/certs:ro
+      - ./nginx/blocklist:/etc/nginx/blocklist:ro
     depends_on:
       api:
         condition: service_healthy

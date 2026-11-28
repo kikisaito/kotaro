@@ -14,8 +14,8 @@ La columna **Rescatable** marca lo que se puede tomar del trabajo de [hindama-ba
 | Área | Requisito | Estado | Evidencia / qué falta | Rescatable |
 |---|---|---|---|---|
 | Riesgos y gobernanza | Análisis de vulnerabilidades | ✅ | Fase 4 (Newman, ZAP, Nuclei, Semgrep, k6), [`hallazgos.md`](hallazgos.md); repetido en cada push por el CI | Modelo STRIDE (`amenazas.md`) |
-| | Políticas claras (acceso, respaldo, parcheo) | 🟡 | Política de respaldo escrita ([`respaldos.md`](respaldos.md)); faltan las de acceso y parcheo | Formato ADR para decisiones |
-| | Segregación de funciones | 🟡 | En el sistema: roles de BD `kotaro_owner` / `kotaro_app` / `kotaro_auditor`, usuario vs. admin, la API no puede leer la bitácora. En el proceso: un solo desarrollador, sin revisión obligatoria de PR | Rama protegida + revisión de PR |
+| | Políticas claras (acceso, respaldo, parcheo) | ✅ | [`politicas.md`](politicas.md) (acceso, parches con plazos por severidad, secretos y llaves) y [`respaldos.md`](respaldos.md); cada regla dice cómo se comprueba | — |
+| | Segregación de funciones | 🟡 | Roles definidos en [`politicas.md`](politicas.md); en el sistema: roles de BD separados (dueño, app, respaldo, auditoría), usuario vs. admin. En el proceso: un solo desarrollador, sin revisión obligatoria de PR | Rama protegida + revisión de PR |
 | Acceso y datos | Autenticación multifactor (MFA) | ✅ | TOTP (RFC 6238) opcional para usuarios y **obligatorio para administradores**, exigido por la API (sesión con `amr` = `otp`) y por la BD (trigger); ver sección 7 | Basado en la ADR-018 de hindama |
 | | Identidades con mínimo privilegio | ✅ | Permisos de BD columna por columna, RLS, rol leído de la BD en cada petición, contenedores sin root ni capacidades | — |
 | | Cifrado en tránsito | 🟡 | TLS 1.2/1.3 cliente → Nginx. Dentro de la red Docker (Nginx → API → BD) va en claro, aislado en una red interna | `rds.force_ssl` / TLS a la BD |
@@ -23,11 +23,11 @@ La columna **Rescatable** marca lo que se puede tomar del trabajo de [hindama-ba
 | | Copias de seguridad 3-2-1 verificadas | ✅ | `pg_dump` cifrado con `age`, 3 copias en 2 medios con 1 fuera del sitio, retención de 7, restauración verificada en cada push; ver [`respaldos.md`](respaldos.md) | Basado en la ADR-003 de hindama |
 | Monitoreo e incidentes | EDR / XDR | ➖ | Control del host, fuera del alcance de la API | — |
 | | SIEM | 🟡 | Logs JSON con `request_id` (Nginx y API) y bitácora de eventos de seguridad listos para ingerir; falta el colector y las reglas de alerta | — |
-| | Plan de respuesta a incidentes documentado y ensayado | ❌ | Hay eventos (`token_reuse`, `login_locked`, `rate_limited`…) pero no un procedimiento ni simulacros | — |
+| | Plan de respuesta a incidentes documentado y ensayado | ✅ | [`respuesta-incidentes.md`](respuesta-incidentes.md): fases, severidades, 6 playbooks y herramientas (`scripts/ir/`). **Ensayado** con 2 simulacros reales (MTTD 7–8 s, MTTR 3–12 s) que dejaron 4 mejoras aplicadas | — |
 | | Auditorías continuas | ✅ | CI en cada push: Semgrep, 173 pruebas, Newman, k6, ZAP; `audits/check.py` falla si algo empeora | — |
 | Capacitación y mejora | Concientización (phishing, buenas prácticas) | ➖ | Organizacional | — |
 | | Seguridad en el ciclo de vida (DevSecOps) | ✅ | En cada push: SAST (Semgrep), SCA (`pip-audit`), secretos en todo el historial (gitleaks), imagen y Dockerfile (Trivy), DAST (ZAP) y pruebas de seguridad; actions fijadas por SHA y herramientas por versión. Antes de cada commit: `pre-commit` con gitleaks y `detect-private-key` | Tomado del CI de hindama |
-| | Simulacros periódicos | ❌ | La demo y las pruebas de resiliencia sirven de base para un simulacro | — |
+| | Simulacros periódicos | ✅ | Política: cada 3 meses, rotando playbooks; los 2 primeros hechos y reproducibles (`scripts/ir/simulacros/`) | — |
 
 ## 2. OWASP
 
@@ -43,12 +43,12 @@ La columna **Rescatable** marca lo que se puede tomar del trabajo de [hindama-ba
 
 | Control | Estado | Evidencia / acción |
 |---|---|---|
-| 5.1 Políticas de seguridad | ❌ | Escribir las políticas de acceso, respaldo, parcheo y uso de secretos |
-| 5.2 / 5.3 Roles y segregación de funciones | 🟡 | Roles técnicos separados (BD, app, auditor). Falta asignar responsables por política |
+| 5.1 Políticas de seguridad | ✅ | [`politicas.md`](politicas.md) y [`respaldos.md`](respaldos.md), con revisión semestral |
+| 5.2 / 5.3 Roles y segregación de funciones | 🟡 | Roles y responsables por política definidos; segregación técnica aplicada. Falta la revisión de código por otra persona |
 | 5.7 Inteligencia de amenazas | 🟡 | OWASP Top 10 como referencia; falta un modelo de amenazas propio (STRIDE, rescatable) |
 | 5.9 Inventario de activos | ✅ | [`inventario.md`](inventario.md), imágenes fijadas por digest, dependencias fijadas |
 | 5.15 – 5.18 Control de acceso e información de autenticación | ✅ | Mínimo privilegio, argon2id, rotación de tokens, rol desde la BD |
-| 5.24 – 5.28 Gestión de incidentes | 🟡 | Detección (eventos y logs) y evidencia (bitácora inmutable con `request_id`); faltan plan, roles y simulacros |
+| 5.24 – 5.28 Gestión de incidentes | ✅ | Plan con fases, severidades y playbooks; detección con reglas de alerta; contención en segundos; evidencias con cadena de custodia; aprendizaje demostrado (los simulacros dejaron 4 mejoras aplicadas) |
 | 5.29 / 5.30 Continuidad y preparación TIC | 🟡 | RPO 24 h, RTO medido en cada restauración verificada, procedimiento de restauración documentado ([`respaldos.md`](respaldos.md)); falta un plan de continuidad completo y un simulacro |
 | 5.34 Privacidad y datos personales | 🟡 | La bitácora guarda IPs sin plazo de retención. Rescatable: retención de 6 meses y purga (ADR-015) |
 | 5.35 Revisión independiente | 🟡 | Auditoría con herramientas de terceros; falta revisión por otra persona |
@@ -105,7 +105,7 @@ hindama es un proyecto más amplio (un escáner de APIs con frontend, Cognito y 
 | ~~2~~ | ~~TOTP obligatorio para administradores~~ **Hecho** (ver sección 7) | 8.2, 8.5, MFA |
 | ~~3~~ | ~~Respaldo cifrado + restauración verificada~~ **Hecho** ([`respaldos.md`](respaldos.md)) | 8.13, 5.30, 3-2-1 |
 | ~~4~~ | ~~Cifrado AES-GCM de `books.secret`~~ **Hecho** (ver sección 9) | 8.24, cifrado en reposo |
-| 5 | Políticas (acceso, respaldo, parcheo) y plan de respuesta a incidentes con un simulacro | 5.1, 5.24–5.28 |
+| ~~5~~ | ~~Políticas y plan de respuesta a incidentes con simulacro~~ **Hecho** (ver sección 10) | 5.1, 5.24–5.28 |
 | 6 | Retención de la bitácora, STRIDE y ADRs | 5.34, 5.7 |
 | 7 | Colector de logs con alertas (p. ej. Loki + Grafana o Wazuh) sobre `token_reuse`, `login_locked` y ráfagas de `rate_limited` | 8.16, SIEM |
 
@@ -170,3 +170,19 @@ Detalle completo en [`respaldos.md`](respaldos.md). Resumen:
 | Pruebas | 8 nuevas (sin texto en claro en la BD, nonce aleatorio, 2000 caracteres multibyte, secreto copiado a otra fila, sin columna en claro, el rol de respaldo solo ve texto cifrado, límite de tamaño, migración de ida y vuelta con datos) |
 
 Pendiente operativo: los respaldos **anteriores** a la migración siguen teniendo los secretos en claro hasta que la retención (7 copias) los elimine. Para purgarlos ya, se borran a mano de `backups/data/` y del sitio externo.
+
+## 10. Implementado: políticas, plan de respuesta y simulacros (prioridad 5)
+
+| Entregable | Contenido |
+|---|---|
+| [`politicas.md`](politicas.md) | Roles y segregación; políticas de control de acceso, de vulnerabilidades y parches (plazos: crítica 48 h, alta 7 días, media 30 días) y de secretos y llaves (dónde vive cada uno, copia fuera de línea, cómo se rota). Cada regla dice con qué control o prueba se comprueba |
+| [`respuesta-incidentes.md`](respuesta-incidentes.md) | Ciclo NIST SP 800-61 mapeado a ISO 27002 5.24–5.28, clasificación por severidad, fuentes de detección, 6 playbooks (robo de sesión, fuerza bruta, ataque a un admin, fuga de secretos, pérdida de datos, vulnerabilidades) y recolección de evidencias |
+| `scripts/ir/` | `report.sh` (detección con 6 reglas de alerta, código 2 si hay alertas), `revoke-user.sh` (corta todas las sesiones al instante, también los access tokens), `block-ip.sh` (bloqueo en Nginx con validación y vuelta atrás) |
+| Simulacros | [Robo de sesión](simulacros/2026-11-28-robo-de-sesion.md) (MTTD 7 s, MTTR 3 s) y [fuerza bruta distribuida](simulacros/2026-11-28-fuerza-bruta.md) (MTTD 8 s, MTTR 12 s), reproducibles en `scripts/ir/simulacros/` |
+
+**Lo que aportaron los simulacros** (el valor de "ensayado"):
+
+1. El reporte señalaba la IP de la **víctima** como origen del reuso de token → ahora muestra también las IPs del atacante.
+2. Un ataque distribuido frenado por el rate limiting era **invisible**, porque el evento no guardaba la cuenta atacada, y solo se bloquearon 2 de 6 IPs → `target` en el evento, una regla de alerta nueva y 2 pruebas. Verificado repitiendo el simulacro: se detectan y se bloquean todas.
+3. "Bloquear todas las IPs que atacaron la cuenta" **bloquea también a la víctima** → salvaguarda en el playbook.
+4. La revocación automática de un token reusado **no corta el access token del atacante** (hasta 15 min) → `revoke-user.sh` lo cubre; la contención automática queda como mejora pendiente.
