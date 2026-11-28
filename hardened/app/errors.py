@@ -17,6 +17,7 @@ import uuid
 
 from flask import Flask, g, jsonify, request
 from pydantic import ValidationError
+from sqlalchemy.exc import DataError, OperationalError
 from werkzeug.exceptions import HTTPException
 
 log = logging.getLogger("kotaro.errors")
@@ -33,6 +34,7 @@ MESSAGES = {
     415: "Content-Type debe ser application/json",
     422: "Datos inválidos",
     429: "Demasiados intentos, intenta más tarde",
+    503: "Servicio no disponible, intenta más tarde",
 }
 
 
@@ -106,6 +108,25 @@ def register_error_handlers(app: Flask) -> None:
         if status == 405 and exc.valid_methods:
             response.headers["Allow"] = ", ".join(exc.valid_methods)
         return response, code
+
+    @app.errorhandler(OperationalError)
+    def _db_unavailable(exc: OperationalError):
+        # La BD no responde (caída, reiniciando, sin conexiones): 503 con
+        # Retry-After, no un 500 que se confundiría con un bug. ISO 27002 8.14.
+        log.error("Base de datos no disponible", extra={
+            "request_id": request_id(), "path": request.path, "error": type(exc.orig).__name__})
+        response, status = error_response(503, "Servicio no disponible, intenta más tarde")
+        response.headers["Retry-After"] = "5"
+        return response, status
+
+    @app.errorhandler(DataError)
+    def _data_error(exc: DataError):
+        # Red de seguridad: un dato que la BD no puede representar (p. ej. un
+        # carácter NUL que se escapó de la validación) es culpa de la petición,
+        # no un error interno. Se registra para corregir la validación.
+        log.warning("Dato rechazado por la base de datos", extra={
+            "request_id": request_id(), "path": request.path, "error": type(exc.orig).__name__})
+        return error_response(400)
 
     @app.errorhandler(Exception)
     def _unhandled(exc: Exception):

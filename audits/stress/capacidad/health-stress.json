@@ -1,0 +1,27 @@
+{
+  "module": "health",
+  "profile": "stress",
+  "target": "http://api:8000",
+  "requests": 13709,
+  "rps": 111.6,
+  "dropped_iterations": 0,
+  "status": {
+    "429": 0,
+    "2xx": 13649,
+    "4xx": 0,
+    "5xx": 0,
+    "network_error": 0
+  },
+  "latency_ms_all": {
+    "p50": 1.388113,
+    "p95": 2.448301,
+    "p99": 3.4148638,
+    "max": 91.729371
+  },
+  "latency_ms_2xx": {
+    "p50": 1.386835,
+    "p95": 2.4147028,
+    "p99": 3.151595000000001
+  },
+  "thresholds_ok": true
+}

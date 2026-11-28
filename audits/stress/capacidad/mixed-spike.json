@@ -1,0 +1,27 @@
+{
+  "module": "mixed",
+  "profile": "spike",
+  "target": "http://api:8000",
+  "requests": 4307,
+  "rps": 74.3,
+  "dropped_iterations": 2602,
+  "status": {
+    "429": 0,
+    "2xx": 4247,
+    "4xx": 0,
+    "5xx": 0,
+    "network_error": 0
+  },
+  "latency_ms_all": {
+    "p50": 3132.404596,
+    "p95": 3811.0788376,
+    "p99": 3880.9707629,
+    "max": 3960.125249
+  },
+  "latency_ms_2xx": {
+    "p50": 3145.005102,
+    "p95": 3811.4789082,
+    "p99": 3881.5105990399998
+  },
+  "thresholds_ok": true
+}

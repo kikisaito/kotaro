@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from flask import Flask, jsonify
+from sqlalchemy import text
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .config import Config
-from .db import init_db
+from .db import get_session, init_db
 from .errors import register_error_handlers
 from .logging_setup import setup_logging
 from .security.headers import init_security_headers
@@ -48,6 +49,18 @@ def create_app(config: Config | None = None) -> Flask:
     @app.get("/health")
     @limiter.exempt
     def health():
+        """Sonda de vida: el proceso responde (no depende de la BD)."""
         return jsonify(status="ok")
+
+    @app.get("/health/ready")
+    @limiter.exempt
+    def ready():
+        """Sonda de disponibilidad: la API puede atender (la BD responde).
+
+        Sin detalles del error en la respuesta: 503 genérico si la BD no
+        contesta (el manejador de OperationalError lo convierte).
+        """
+        get_session().execute(text("SELECT 1"))
+        return jsonify(status="ready")
 
     return app

@@ -1,0 +1,27 @@
+{
+  "module": "mixed",
+  "profile": "soak",
+  "target": "http://api:8000",
+  "requests": 8971,
+  "rps": 49.1,
+  "dropped_iterations": 0,
+  "status": {
+    "429": 0,
+    "2xx": 8911,
+    "4xx": 0,
+    "5xx": 0,
+    "network_error": 0
+  },
+  "latency_ms_all": {
+    "p50": 5.447109,
+    "p95": 12.8311155,
+    "p99": 83.88819799999997,
+    "max": 105.844651
+  },
+  "latency_ms_2xx": {
+    "p50": 5.426229,
+    "p95": 12.4603605,
+    "p99": 83.907872
+  },
+  "thresholds_ok": true
+}

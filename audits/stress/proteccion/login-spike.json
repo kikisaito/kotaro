@@ -1,0 +1,27 @@
+{
+  "module": "login",
+  "profile": "spike",
+  "target": "https://nginx:8443",
+  "requests": 5178,
+  "rps": 93.9,
+  "dropped_iterations": 0,
+  "status": {
+    "429": 5171,
+    "2xx": 4,
+    "4xx": 0,
+    "5xx": 0,
+    "network_error": 0
+  },
+  "latency_ms_all": {
+    "p50": 0.41190950000000004,
+    "p95": 0.6944360999999997,
+    "p99": 1.2147511099999921,
+    "max": 64.771258
+  },
+  "latency_ms_2xx": {
+    "p50": 60.395686,
+    "p95": 64.36486645000001,
+    "p99": 64.68997969
+  },
+  "thresholds_ok": true
+}

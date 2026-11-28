@@ -14,7 +14,11 @@ worker_class = "gthread"
 
 timeout = 30
 graceful_timeout = 20
-keepalive = 5
+# Mayor que el keepalive_timeout del upstream en Nginx (60 s): si Gunicorn
+# cerrara antes una conexión inactiva, Nginx podría reutilizarla justo en ese
+# instante y el cliente recibiría un 502 ("upstream prematurely closed").
+# Encontrado con las pruebas de estrés a través de Nginx.
+keepalive = 75
 
 # Límites del request line y las cabeceras (mitigan peticiones abusivas;
 # el límite del body lo pone Flask con MAX_CONTENT_LENGTH).

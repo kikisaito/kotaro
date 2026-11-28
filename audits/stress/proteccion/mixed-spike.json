@@ -1,0 +1,27 @@
+{
+  "module": "mixed",
+  "profile": "spike",
+  "target": "https://nginx:8443",
+  "requests": 8545,
+  "rps": 154.9,
+  "dropped_iterations": 0,
+  "status": {
+    "429": 8114,
+    "2xx": 428,
+    "4xx": 0,
+    "5xx": 0,
+    "network_error": 0
+  },
+  "latency_ms_all": {
+    "p50": 0.28725,
+    "p95": 4.320879599999998,
+    "p99": 7.814926479999994,
+    "max": 76.298209
+  },
+  "latency_ms_2xx": {
+    "p50": 5.1544605,
+    "p95": 7.628029649999998,
+    "p99": 10.160909020000002
+  },
+  "thresholds_ok": true
+}

@@ -79,7 +79,9 @@ def add_book():
 @bp.get("/books/v1/<book_title>")
 @require_auth
 def get_book(book_title: str):
-    if len(book_title) > MAX_TITLE:
+    # Un título imposible (demasiado largo o con NUL, que PostgreSQL no admite)
+    # no puede existir: 404 sin ir a la BD.
+    if len(book_title) > MAX_TITLE or "\x00" in book_title:
         raise ApiError(404)
     session = _session_for_current_user()
     book = session.scalar(

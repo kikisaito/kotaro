@@ -1,0 +1,110 @@
+# Evaluación de cumplimiento: OWASP, ISO/IEC 27002:2022 y checklist de seguridad
+
+Estado del proyecto kotaro frente a tres marcos. Cada fila indica qué hay, con qué se demuestra y qué falta.
+
+- ✅ **Implementado** y verificado (prueba, auditoría o CI).
+- 🟡 **Parcial**: existe, pero no cubre todo lo que pide el control.
+- ❌ **Pendiente**.
+- ➖ **No aplica** a un proyecto de software de un solo desarrollador (es un control organizacional o de infraestructura). Se documenta la recomendación.
+
+La columna **Rescatable** marca lo que se puede tomar del trabajo de [hindama-backend](https://github.com/The-Tito/hindama-backend) / [hindama-docs](https://github.com/The-Tito/hindama-docs) (detalle en la sección 4).
+
+## 1. Checklist de seguridad
+
+| Área | Requisito | Estado | Evidencia / qué falta | Rescatable |
+|---|---|---|---|---|
+| Riesgos y gobernanza | Análisis de vulnerabilidades | ✅ | Fase 4 (Newman, ZAP, Nuclei, Semgrep, k6), [`hallazgos.md`](hallazgos.md); repetido en cada push por el CI | Modelo STRIDE (`amenazas.md`) |
+| | Políticas claras (acceso, respaldo, parcheo) | ❌ | No hay políticas escritas. Falta un documento corto por política con responsable y frecuencia | Formato ADR para decisiones |
+| | Segregación de funciones | 🟡 | En el sistema: roles de BD `kotaro_owner` / `kotaro_app` / `kotaro_auditor`, usuario vs. admin, la API no puede leer la bitácora. En el proceso: un solo desarrollador, sin revisión obligatoria de PR | Rama protegida + revisión de PR |
+| Acceso y datos | Autenticación multifactor (MFA) | ❌ | Solo contraseña + bloqueo progresivo | **ADR-018**: TOTP obligatorio para admin, exigido por la API |
+| | Identidades con mínimo privilegio | ✅ | Permisos de BD columna por columna, RLS, rol leído de la BD en cada petición, contenedores sin root ni capacidades | — |
+| | Cifrado en tránsito | 🟡 | TLS 1.2/1.3 cliente → Nginx. Dentro de la red Docker (Nginx → API → BD) va en claro, aislado en una red interna | `rds.force_ssl` / TLS a la BD |
+| | Cifrado en reposo | ❌ | Los `secret` de los libros y el volumen de PostgreSQL están en claro (las contraseñas sí, con argon2id) | **ADR-007**: AES-256-GCM con AAD y versión de llave |
+| | Copias de seguridad 3-2-1 verificadas | ❌ | No hay respaldos | **ADR-003**: `pg_dump` + cifrado con `age` + copia fuera del host + restauración probada |
+| Monitoreo e incidentes | EDR / XDR | ➖ | Control del host, fuera del alcance de la API | — |
+| | SIEM | 🟡 | Logs JSON con `request_id` (Nginx y API) y bitácora de eventos de seguridad listos para ingerir; falta el colector y las reglas de alerta | — |
+| | Plan de respuesta a incidentes documentado y ensayado | ❌ | Hay eventos (`token_reuse`, `login_locked`, `rate_limited`…) pero no un procedimiento ni simulacros | — |
+| | Auditorías continuas | ✅ | CI en cada push: Semgrep, 173 pruebas, Newman, k6, ZAP; `audits/check.py` falla si algo empeora | — |
+| Capacitación y mejora | Concientización (phishing, buenas prácticas) | ➖ | Organizacional | — |
+| | Seguridad en el ciclo de vida (DevSecOps) | 🟡 | SAST (Semgrep), DAST (ZAP), pruebas de seguridad, CI con actions fijadas por SHA. Faltan: análisis de dependencias, escaneo de la imagen, detección de secretos, pre-commit | **CI de hindama**: `pip-audit`, Trivy, gitleaks, CodeQL, pre-commit |
+| | Simulacros periódicos | ❌ | La demo y las pruebas de resiliencia sirven de base para un simulacro | — |
+
+## 2. OWASP
+
+| Marco | Cobertura |
+|---|---|
+| **API Security Top 10 (2023)** | API1, API2, API3, API4, API5, API8 y API9 cubiertos y verificados ([`hallazgos.md`](hallazgos.md), [`metricas.md`](metricas.md)). API6, API7 y API10 fuera de alcance (no hay flujos de negocio sensibles ni peticiones salientes). |
+| **ASVS 4.0 (nivel 2, capítulos aplicables)** | V2 autenticación ✅ salvo MFA (V2.8 ❌); V3 sesiones ✅ (JWT corto, rotación, revocación); V4 control de acceso ✅; V5 validación ✅ (incluye NUL, Unicode, JSON malformado: [`pruebas-estres.md`](pruebas-estres.md)); V6 criptografía 🟡 (falta cifrado en reposo); V7 errores y logs ✅; V9 comunicaciones 🟡 (TLS solo hasta Nginx); V13 API ✅; V14 configuración ✅. |
+| **Testing Guide** | Pruebas de autenticación, autorización, validación de entrada, manejo de errores, lógica de negocio (carreras) y DoS: [`pruebas-estres.md`](pruebas-estres.md). |
+
+## 3. ISO/IEC 27002:2022
+
+### Controles organizacionales (5) y de personas (6)
+
+| Control | Estado | Evidencia / acción |
+|---|---|---|
+| 5.1 Políticas de seguridad | ❌ | Escribir las políticas de acceso, respaldo, parcheo y uso de secretos |
+| 5.2 / 5.3 Roles y segregación de funciones | 🟡 | Roles técnicos separados (BD, app, auditor). Falta asignar responsables por política |
+| 5.7 Inteligencia de amenazas | 🟡 | OWASP Top 10 como referencia; falta un modelo de amenazas propio (STRIDE, rescatable) |
+| 5.9 Inventario de activos | ✅ | [`inventario.md`](inventario.md), imágenes fijadas por digest, dependencias fijadas |
+| 5.15 – 5.18 Control de acceso e información de autenticación | ✅ | Mínimo privilegio, argon2id, rotación de tokens, rol desde la BD |
+| 5.24 – 5.28 Gestión de incidentes | 🟡 | Detección (eventos y logs) y evidencia (bitácora inmutable con `request_id`); faltan plan, roles y simulacros |
+| 5.29 / 5.30 Continuidad y preparación TIC | ❌ | Sin respaldos ni RTO/RPO definidos; la prueba de resiliencia mide el tiempo de recuperación |
+| 5.34 Privacidad y datos personales | 🟡 | La bitácora guarda IPs sin plazo de retención. Rescatable: retención de 6 meses y purga (ADR-015) |
+| 5.35 Revisión independiente | 🟡 | Auditoría con herramientas de terceros; falta revisión por otra persona |
+| 6.3 Concientización y capacitación | ➖ | Organizacional |
+
+### Controles tecnológicos (8)
+
+| Control | Estado | Evidencia / acción |
+|---|---|---|
+| 8.2 Derechos de acceso privilegiado | 🟡 | `@require_admin` con rol de la BD, último admin protegido; **falta MFA para admin** |
+| 8.3 Restricción de acceso a la información | ✅ | RLS + filtro por dueño; 404 uniforme |
+| 8.5 Autenticación segura | 🟡 | Bloqueo progresivo, mensajes uniformes, JWT corto; falta MFA |
+| 8.6 Gestión de capacidad | ✅ | Pruebas de estrés por módulo con límites medidos ([`pruebas-estres.md`](pruebas-estres.md)) |
+| 8.7 Protección contra malware | ➖ | Del host |
+| 8.8 Gestión de vulnerabilidades técnicas | 🟡 | SAST/DAST en CI; **faltan `pip-audit` y Trivy** (rescatable) |
+| 8.9 Gestión de la configuración | ✅ | Todo en código (compose, nginx.conf, 01_init.sql), imágenes por digest, `.env` generado |
+| 8.12 Prevención de fuga de datos | ✅ | Esquemas de salida con lista blanca, errores sin trazas, logs sin secretos (probado) |
+| 8.13 Respaldo de la información | ❌ | Rescatable: ADR-003 |
+| 8.14 Redundancia | 🟡 | Recuperación automática medida (BD y API); una sola réplica: un reinicio corta el servicio unos segundos |
+| 8.15 Registro (logging) | ✅ | Logs JSON, bitácora de solo inserción, `request_id` de extremo a extremo |
+| 8.16 Monitoreo | 🟡 | Sondas de vida y disponibilidad (`/health`, `/health/ready`); falta un SIEM con alertas |
+| 8.20 – 8.22 Seguridad y segregación de redes | ✅ | Red interna sin salida, solo Nginx publica un puerto en 127.0.0.1 |
+| 8.24 Uso de criptografía | 🟡 | TLS, argon2id, HS256; falta cifrado de datos en reposo |
+| 8.25 – 8.28 Desarrollo seguro y codificación segura | ✅ | Plan por fases, revisión con herramientas, ORM parametrizado, validación estricta |
+| 8.29 Pruebas de seguridad | ✅ | 173 pruebas (funcionales, seguridad, concurrencia, entradas maliciosas, fallos) + Newman + ZAP en CI |
+| 8.31 Separación de entornos | ✅ | BD de pruebas efímera separada; CI con secretos generados |
+| 8.32 Gestión de cambios | 🟡 | Git + CI; falta rama protegida con revisión obligatoria |
+| 8.33 Información de prueba | ✅ | Datos sintéticos; `newman.json` con credenciales de prueba fuera de git |
+
+## 4. Qué rescatar de hindama
+
+hindama es un proyecto más amplio (un escáner de APIs con frontend, Cognito y despliegue en AWS). Mucho no aplica aquí (Cognito, BFF con cookie, guardia SSRF, colas con Redis), pero estas piezas sí encajan, en orden de valor para kotaro:
+
+| # | Qué | Dónde está en hindama | Para qué en kotaro | Esfuerzo |
+|---|---|---|---|---|
+| 1 | **CI de DevSecOps**: `pip-audit` (dependencias), Trivy (imagen y Dockerfile/compose), gitleaks y pre-commit | `.github/workflows/ci.yml`, `.pre-commit-config.yaml` | Cierra 8.8 y el DevSecOps del checklist. Se suman como jobs al workflow actual | Bajo |
+| 2 | **TOTP obligatorio para administradores**, exigido por la API (no por el frontend) | ADR-018, `tests/integration/test_admin_mfa.py` | MFA del checklist, 8.2 y 8.5. Aquí sin Cognito: `pyotp`, secreto cifrado en la BD, `@require_admin` exige el segundo factor | Medio |
+| 3 | **Cifrado AES-256-GCM** con el id de la fila como AAD, versión de llave y rotación | ADR-007, `core/credentials.py` | Cifrado en reposo para `books.secret` (8.24). Lección suya aplicable: la versión de la llave también va en la AAD | Medio |
+| 4 | **Respaldo cifrado** con `pg_dump` + `age`, copia fuera del host, retención y **restauración probada** | ADR-003, `deploy/PROCEDIMIENTO.md` | 3-2-1 del checklist, 8.13 y 5.30. Un servicio `backup` en compose y un script de restauración verificada en CI | Medio |
+| 5 | **Schemathesis** contra la API en ejecución, con semilla fija | `tests/schemathesis/run.sh` | Fuzzing guiado por el contrato (escenarios no esperados). Requiere un OpenAPI propio de la versión endurecida | Medio |
+| 6 | **Retención y purga de la bitácora** (6 meses) y borrado del `DELETE` solo para filas viejas | ADR-015 | 5.34 privacidad: la bitácora guarda IPs | Bajo |
+| 7 | **Modelo de amenazas STRIDE** y **ADRs** | `01-arquitectura/amenazas.md`, `decisiones/` | 5.7 y gobernanza: decisiones trazables en lugar de solo `PLAN.md` | Bajo (documental) |
+| 8 | `HINDAMA_FAIL_ON_SKIP`: una prueba saltada rompe el CI | `ci.yml` | Evita que una variable faltante oculte las pruebas de RLS | Muy bajo |
+
+**Una observación sobre su consulta propia de CodeQL** (`SqlTextDinamico.ql`): detecta un f-string pasado **directamente** a `sqlalchemy.text()`, pero no el patrón exacto del SQLi de VAmPI, donde el f-string se guarda primero en una variable (`user_query = f"..."` y luego `text(user_query)`). Es la misma limitación que tuvieron Semgrep y ZAP aquí. Para cubrirlo haría falta una consulta de flujo de datos (taint tracking) en lugar de una sintáctica.
+
+**Coincidencia que confirma un hallazgo propio**: hindama encontró que no se podía borrar una cuenta con historial porque las llaves foráneas de la bitácora se revisaban antes de la cascada. En kotaro pasó lo mismo con el trigger de solo inserción y `ON DELETE SET NULL` (corregido en `01_init.sql` y cubierto por una prueba).
+
+## 5. Hoja de ruta propuesta
+
+| Prioridad | Acción | Controles |
+|---|---|---|
+| 1 | Jobs de `pip-audit`, Trivy y gitleaks en el CI | 8.8, 8.25, DevSecOps |
+| 2 | TOTP obligatorio para administradores | 8.2, 8.5, MFA |
+| 3 | Respaldo cifrado + restauración verificada | 8.13, 5.30, 3-2-1 |
+| 4 | Cifrado AES-GCM de `books.secret` | 8.24, cifrado en reposo |
+| 5 | Políticas (acceso, respaldo, parcheo) y plan de respuesta a incidentes con un simulacro | 5.1, 5.24–5.28 |
+| 6 | Retención de la bitácora, STRIDE y ADRs | 5.34, 5.7 |
+| 7 | Colector de logs con alertas (p. ej. Loki + Grafana o Wazuh) sobre `token_reuse`, `login_locked` y ráfagas de `rate_limited` | 8.16, SIEM |

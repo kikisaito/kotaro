@@ -24,6 +24,16 @@ Email = Annotated[EmailStr, Field(max_length=254)]
 class StrictIn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
 
+    @field_validator("*", mode="before")
+    @classmethod
+    def _no_nul(cls, value):
+        # PostgreSQL no admite el carácter NUL en columnas de texto: sin esta
+        # regla, un "\u0000" en cualquier campo terminaba en un 500
+        # (encontrado con las pruebas de escenarios no esperados).
+        if isinstance(value, str) and "\x00" in value:
+            raise ValueError("no puede contener el carácter NUL (\\u0000)")
+        return value
+
 
 RESERVED_USERNAMES = {"_debug"}
 

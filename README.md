@@ -79,6 +79,8 @@ Newman (colección de seguridad, la métrica principal), k6, Semgrep, ZAP y Nucl
 - [docs/esquema.md](docs/esquema.md): esquema de la BD, roles y decisiones de diseño.
 - [docs/hallazgos.md](docs/hallazgos.md): hallazgos de VAmPI mapeados a OWASP y el control que los cierra.
 - [docs/metricas.md](docs/metricas.md): métricas comparadas del antes y el después.
+- [docs/pruebas-estres.md](docs/pruebas-estres.md): pruebas de estrés por módulo, escenarios no esperados (entradas maliciosas, concurrencia) y resiliencia ante caídas.
+- [docs/cumplimiento.md](docs/cumplimiento.md): evaluación frente a OWASP, ISO/IEC 27002:2022 y el checklist de seguridad, con hoja de ruta.
 
 ## Controles implementados (OWASP API Security Top 10, 2023)
 

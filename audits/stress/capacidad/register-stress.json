@@ -1,0 +1,27 @@
+{
+  "module": "register",
+  "profile": "stress",
+  "target": "http://api:8000",
+  "requests": 2980,
+  "rps": 20.9,
+  "dropped_iterations": 10730,
+  "status": {
+    "429": 0,
+    "2xx": 2920,
+    "4xx": 0,
+    "5xx": 0,
+    "network_error": 0
+  },
+  "latency_ms_all": {
+    "p50": 17047.876009,
+    "p95": 20515.99687875,
+    "p99": 20808.97217224,
+    "max": 21063.113759
+  },
+  "latency_ms_2xx": {
+    "p50": 17086.1716035,
+    "p95": 20523.1348554,
+    "p99": 20811.11875864
+  },
+  "thresholds_ok": true
+}

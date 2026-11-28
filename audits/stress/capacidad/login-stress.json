@@ -1,0 +1,27 @@
+{
+  "module": "login",
+  "profile": "stress",
+  "target": "http://api:8000",
+  "requests": 3388,
+  "rps": 24.4,
+  "dropped_iterations": 10321,
+  "status": {
+    "429": 0,
+    "2xx": 3328,
+    "4xx": 0,
+    "5xx": 0,
+    "network_error": 0
+  },
+  "latency_ms_all": {
+    "p50": 14599.240322,
+    "p95": 16552.8263065,
+    "p99": 17206.41620591,
+    "max": 17491.684422
+  },
+  "latency_ms_2xx": {
+    "p50": 14611.8414715,
+    "p95": 16579.239659849998,
+    "p99": 17210.844930109997
+  },
+  "thresholds_ok": true
+}

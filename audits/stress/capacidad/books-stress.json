@@ -1,0 +1,27 @@
+{
+  "module": "books",
+  "profile": "stress",
+  "target": "http://api:8000",
+  "requests": 17388,
+  "rps": 137.9,
+  "dropped_iterations": 5399,
+  "status": {
+    "429": 0,
+    "2xx": 17328,
+    "4xx": 0,
+    "5xx": 0,
+    "network_error": 0
+  },
+  "latency_ms_all": {
+    "p50": 1957.831095,
+    "p95": 2476.6145263999992,
+    "p99": 2564.63884135,
+    "max": 2658.06994
+  },
+  "latency_ms_2xx": {
+    "p50": 1988.4648795,
+    "p95": 2476.8774657,
+    "p99": 2564.68821835
+  },
+  "thresholds_ok": true
+}
