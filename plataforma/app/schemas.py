@@ -10,6 +10,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated
 
+import uuid
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator
 
 Username = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_]{3,32}$", strict=True)]
@@ -17,6 +19,7 @@ Password = Annotated[str, StringConstraints(min_length=12, max_length=128, stric
 AnyPassword = Annotated[str, StringConstraints(min_length=1, max_length=128, strict=True)]
 Email = Annotated[EmailStr, Field(max_length=254)]
 TotpCode = Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$", strict=True)]
+UUIDStr = uuid.UUID
 
 
 class StrictIn(BaseModel):
@@ -153,3 +156,33 @@ class ProjectDeleteIn(StrictIn):
 
 class VerificationCheckIn(StrictIn):
     method: Annotated[str, StringConstraints(pattern=r"^(file|dns|lab)$", strict=True)]
+
+
+# --- Contrato y política (fase 4) -----------------------------------------------------
+
+Policy = Annotated[str, StringConstraints(
+    pattern=r"^(public|authenticated|owner_only|owner_or_admin|admin_only)$", strict=True)]
+OwnerField = Annotated[str, StringConstraints(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_.\[\]-]+$",
+                                              strict=True)]
+
+
+class ContractUrlIn(StrictIn):
+    url: Annotated[str, StringConstraints(min_length=8, max_length=2048, strict=True)]
+
+
+class ResourceParameterIn(StrictIn):
+    name: Annotated[str, StringConstraints(min_length=1, max_length=100, strict=True)]
+    type: Annotated[str, StringConstraints(pattern=r"^[a-z0-9_-]{1,60}$", strict=True)]
+
+
+class OperationPatch(StrictIn):
+    # policy: null = quitar la confirmación (el motor deja de usar la operación).
+    policy: Policy | None = None
+    owner_field: OwnerField | None = None
+    resource_parameters: list[ResourceParameterIn] | None = Field(default=None, max_length=20)
+
+
+class OperationsBulkIn(StrictIn):
+    operation_ids: list[UUIDStr] = Field(min_length=1, max_length=500)
+    policy: Policy | None
+    owner_field: OwnerField | None = None

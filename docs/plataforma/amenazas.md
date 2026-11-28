@@ -36,7 +36,7 @@ flowchart LR
 | S | Un usuario registra una API **que no es suya** para atacarla | Verificación de propiedad por archivo o DNS; se pierde al cambiar el host (ADR-016). La re-verificación antes de cada ejecución llega con el worker | **Fase 3** (6) |
 | S | Suplantar a otro usuario de la plataforma | Autenticación del laboratorio reutilizada: argon2id, JWT corto, refresh con contención automática, MFA | 2 |
 | T | Modificar los proyectos, identidades u hallazgos de otro usuario | RLS por dueño en todas las tablas del proyecto, FK compuestas con `project_id` | 1 |
-| T | Contrato malicioso: bomba YAML, `$ref` a URLs o archivos, documento gigante | Parser seguro sin etiquetas personalizadas, solo `$ref` internos, 5 MB máximo, límite de profundidad | 4 |
+| T | Contrato malicioso: bomba YAML, `$ref` a URLs o archivos, documento gigante | `safe_load` sin anclas ni alias (sin expansión posible) ni etiquetas de Python, solo `$ref` internos con ciclos acotados, 5 MB, profundidad ≤ 64 y ≤ 300 000 nodos | **Fase 4** |
 | T | Inyectar configuración en el **paquete de protección** (por ejemplo, un host con `;` que rompa el `nginx.conf`) | Plantillas con valores validados por las mismas reglas que el proyecto; nunca texto libre del usuario (ADR-019) | 10 |
 | R | Un usuario niega haber lanzado una ejecución contra un host | Bitácora inmutable: ejecuciones, módulos, límites, confirmaciones de riesgo y bloqueos, con el host en HMAC | 1–6 |
 | I | **Fuga de las credenciales de prueba** que guardan los usuarios | AES-256-GCM con el id de la identidad como AAD, llave fuera de la BD, solo los últimos 4 caracteres visibles, nunca en logs ni evidencia | 5 |

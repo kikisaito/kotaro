@@ -18,7 +18,7 @@ from .logging_setup import setup_logging
 from .security.headers import init_security_headers
 from .security.ratelimit import limiter
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 
 def create_app(config: Config | None = None) -> Flask:
@@ -45,11 +45,12 @@ def create_app(config: Config | None = None) -> Flask:
     init_security_headers(app, config.cors_origins)
     limiter.init_app(app)
 
-    from .routes import accounts, mfa, projects
+    from .routes import accounts, contracts, mfa, projects
 
     app.register_blueprint(accounts.bp)
     app.register_blueprint(mfa.bp)
     app.register_blueprint(projects.bp)
+    app.register_blueprint(contracts.bp)
 
     @app.get("/health")
     @limiter.exempt

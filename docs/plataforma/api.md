@@ -114,6 +114,38 @@ Base: `https://localhost:9443` (gateway de la plataforma). Este documento crece 
 
 Un proyecto ajeno responde **404**, igual que uno inexistente.
 
+## Contrato y política (fase 4)
+
+| Método y ruta | Cuerpo | Respuesta |
+|---|---|---|
+| `POST /projects/{id}/contracts` | El documento OpenAPI 3.0/3.1 tal cual, con `Content-Type: application/json` o `application/yaml` (≤ 5 MB) | 201 `ContractImport` |
+| `POST /projects/{id}/contracts/import-url` | `url` (pasa por la guardia SSRF; puede ser otro host, nunca la red interna) | 201 `ContractImport` |
+| `GET /projects/{id}/contracts` | — | 200 versiones, la más reciente primero |
+| `GET /projects/{id}/contracts/{n}` | — | 200 la versión, con `warnings` completos y `diff` respecto a la anterior |
+| `GET /projects/{id}/contracts/{n}/document` | — | 200 el documento original (descarga) |
+| `GET /projects/{id}/operations` | `?include_retired=1` para ver también las retiradas | 200 `{items: [Operation], summary: {total, confirmed, pending}}` |
+| `PATCH /projects/{id}/operations/{op}` | `policy` (o `null` para quitar la confirmación), `owner_field`, `resource_parameters` | 200 `Operation` |
+| `PATCH /projects/{id}/operations` | `operation_ids` (≤ 500), `policy`, `owner_field` | 200 `{updated}` |
+
+```json
+// ContractImport
+{"number": 2, "source": "file", "format": "yaml", "openapi_version": "3.0.1", "title": "VAmPI", "sha256": "…",
+ "operations": 14, "warnings": [{"code": "servers_mismatch", "message": "…"}],
+ "diff": {"added": ["DELETE /books/v1/{book_title}"], "removed": ["GET /createdb"], "modified": []}}
+
+// Operation
+{"id": "…", "method": "GET", "path": "/books/v1/{book_title}", "normalized_path": "/books/v1/{}",
+ "operation_id": "…", "suggested_policy": "authenticated", "policy": null, "confirmed": false,
+ "owner_field": null, "resource_parameters": [], "retired": false, "declares_security": true,
+ "parameters": [{"name": "book_title", "in": "path", "required": true}]}
+```
+
+- **Plantillas**: `public`, `authenticated`, `owner_only`, `owner_or_admin`, `admin_only`. Las dos de propiedad exigen `owner_field` (`owner_field_required`). Cambiar a otra plantilla borra el `owner_field`.
+- **Nada se prueba sin confirmar**: la política sugerida sale del contrato y de la forma de la ruta; el motor solo usa operaciones con `policy` confirmada. Un contrato puede declarar mal su seguridad (como VAmPI): por eso la confirma el usuario.
+- **Operaciones estables**: una operación es `(método, ruta normalizada)`; sobrevive a nuevas versiones del contrato, con su política. Si una versión ya no la incluye queda `retired` (y vuelve si reaparece). Una operación cuyo `resource_parameters` editó el usuario lo conserva al reimportar.
+- **Contratos rechazados** (`invalid_contract`, con `reason`): `empty`, `not_utf8`, `invalid_json`, `invalid_yaml` (con la línea), `yaml_alias` (anclas y alias no se admiten: evitan las bombas de expansión), `unsupported_version` (Swagger 2), `not_openapi`, `no_paths`, `no_operations`, `too_large`, `too_deep`, `too_many_operations`.
+- **Avisos** (`warnings`, no bloquean): `external_ref` (nunca se sigue), `broken_ref`, `servers_mismatch` (se usa la URL base del proyecto), `duplicate_operation`, `invalid_path`.
+
 ## Diferencias con el laboratorio
 
 La autenticación es la del laboratorio (`hardened/`), con dos mejoras que salieron de las pruebas de esta fase:

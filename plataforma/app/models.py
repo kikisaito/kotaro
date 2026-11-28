@@ -152,3 +152,58 @@ class DailyMetric(Base):
     date: Mapped[datetime] = mapped_column(Date, primary_key=True)
     metric: Mapped[str] = mapped_column(Text, primary_key=True)
     value: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+
+
+class ContractVersion(Base):
+    """Cada importación del contrato (inmutable)."""
+
+    __tablename__ = "contract_versions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True,
+                                          server_default=text("gen_random_uuid()"))
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    number: Mapped[int] = mapped_column(Integer, nullable=False, server_default=FetchedValue())
+    document: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    source_url: Mapped[str | None] = mapped_column(Text)
+    format: Mapped[str] = mapped_column(Text, nullable=False)
+    openapi_version: Mapped[str] = mapped_column(Text, nullable=False)
+    sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    warnings: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(TZ, nullable=False, server_default=NOW)
+
+
+class Operation(Base):
+    """Una operación estable a nivel proyecto (método + ruta normalizada): aquí vive la política."""
+
+    __tablename__ = "operations"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True,
+                                          server_default=text("gen_random_uuid()"))
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    method: Mapped[str] = mapped_column(Text, nullable=False)
+    normalized_path: Mapped[str] = mapped_column(Text, nullable=False)
+    suggested_policy: Mapped[str | None] = mapped_column(Text)
+    policy: Mapped[str | None] = mapped_column(Text)
+    owner_field: Mapped[str | None] = mapped_column(Text)
+    resource_parameters: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    confirmed_at: Mapped[datetime | None] = mapped_column(TZ)
+    modified_at: Mapped[datetime | None] = mapped_column(TZ)
+    modified_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    retired_at: Mapped[datetime | None] = mapped_column(TZ)
+    created_at: Mapped[datetime] = mapped_column(TZ, nullable=False, server_default=NOW)
+
+
+class OperationVersion(Base):
+    """El detalle de una operación en una versión concreta del contrato."""
+
+    __tablename__ = "operation_versions"
+
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    contract_version_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    operation_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    path: Mapped[str] = mapped_column(Text, nullable=False)
+    openapi_operation_id: Mapped[str | None] = mapped_column(Text)
+    parameters: Mapped[list[Any]] = mapped_column(JSONB, nullable=False)
+    security: Mapped[Any] = mapped_column(JSONB)
+    schemas: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
