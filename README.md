@@ -55,6 +55,14 @@ bash scripts/ir/block-ip.sh <ip> "motivo"        # contención: bloquea una IP e
 
 Plan, playbooks y simulacros en [docs/respuesta-incidentes.md](docs/respuesta-incidentes.md).
 
+## Mantenimiento
+
+```bash
+bash scripts/maintenance.sh          # retenciones: bitácora > 180 días y refresh tokens vencidos (para cron diario)
+```
+
+La BD rechaza retenciones menores a 180 días y registra cada purga. Ver la [política de retención](docs/politicas.md#4-política-de-retención-de-datos).
+
 ## Pruebas automatizadas
 
 ```bash
@@ -104,6 +112,8 @@ Antes de cada commit, `pre-commit` busca secretos y claves privadas (`pip instal
 - [docs/hallazgos.md](docs/hallazgos.md): hallazgos de VAmPI mapeados a OWASP y el control que los cierra.
 - [docs/metricas.md](docs/metricas.md): métricas comparadas del antes y el después.
 - [docs/pruebas-estres.md](docs/pruebas-estres.md): pruebas de estrés por módulo, escenarios no esperados (entradas maliciosas, concurrencia) y resiliencia ante caídas.
+- [docs/amenazas.md](docs/amenazas.md): modelo de amenazas STRIDE, con el control y la prueba de cada amenaza y los riesgos residuales.
+- [docs/adr/](docs/adr/README.md): registro de decisiones de arquitectura (ADR).
 - [docs/politicas.md](docs/politicas.md): políticas de acceso, parches y secretos, con roles y cómo se comprueba cada regla.
 - [docs/respuesta-incidentes.md](docs/respuesta-incidentes.md): plan de respuesta a incidentes, playbooks y simulacros ensayados.
 - [docs/respaldos.md](docs/respaldos.md): política y procedimiento de respaldos (3-2-1, llaves, RPO/RTO, restauración).

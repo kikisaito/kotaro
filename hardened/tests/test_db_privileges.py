@@ -23,6 +23,7 @@ def _app_exec(app_engine, sql, params=None):
     "SELECT count(*) FROM kotaro.security_events",
     "TRUNCATE kotaro.users",
     "SELECT kotaro.purge_expired_refresh_tokens()",
+    "SELECT kotaro.purge_security_events()",
     "SELECT * FROM kotaro.alembic_version",
 ])
 def test_app_role_cannot(app_engine, sql):

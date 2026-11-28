@@ -83,7 +83,7 @@ Todo vive en el esquema `kotaro`. `citext` va en un esquema aparte, `extensions`
 | Bloqueo progresivo | API4 / fuerza bruta: 5 fallos → 1 min, 10 → 5 min, 15 o más → 15 min | `register_login_failure` |
 | Cambiar contraseña o rol revoca las sesiones | API2: una sesión robada no sobrevive al cambio de contraseña | Trigger `tg_users_revoke_sessions` |
 | Nunca queda el sistema sin administradores | Disponibilidad: dos admins no se pueden degradar mutuamente en paralelo | Trigger `tg_users_protect_last_admin` + advisory lock |
-| Bitácora de solo inserción | Evidencia: ni el owner puede editar, borrar o truncar eventos. Única excepción: el `SET NULL` de la FK al borrar un usuario | Triggers sobre `security_events` |
+| Bitácora de solo inserción | Evidencia: ni el owner puede editar, borrar o truncar eventos. Excepciones: el `SET NULL` de la FK al borrar un usuario y la purga por retención (solo eventos de más de 180 días, registrada) | Triggers sobre `security_events`, `purge_security_events` (migración 0004, [ADR-011](adr/011-retencion-de-la-bitacora.md)) |
 | Privilegios mínimos y explícitos | Una inyección no puede ejecutar `DROP TABLE` ni crear funciones. Una tabla nueva no queda expuesta a la API hasta que se otorgue a propósito | Sección 8 de `01_init.sql` |
 
 ## Contraste con el inventario

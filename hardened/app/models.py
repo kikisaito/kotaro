@@ -41,6 +41,7 @@ SecurityEventType = ENUM(
     "mfa_enabled",
     "mfa_disabled",
     "mfa_failed",
+    "events_purged",
     name="security_event_type",
     schema=SCHEMA,
     create_type=False,

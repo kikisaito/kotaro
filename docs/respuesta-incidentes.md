@@ -100,6 +100,7 @@ Aplicar los plazos de la [política de parches](politicas.md#2-política-de-gest
   \copy (SELECT * FROM kotaro.security_events WHERE created_at BETWEEN '<desde>' AND '<hasta>' ORDER BY id) TO 'eventos.csv' CSV HEADER
   ```
 
+- La bitácora se purga a los **180 días** ([política de retención](politicas.md#4-política-de-retención-de-datos)): con un incidente abierto, exportar sus eventos antes de ese plazo.
 - Calcular el SHA-256 de cada archivo de evidencia y anotarlo en el informe (cadena de custodia).
 
 ## 6. Simulacros

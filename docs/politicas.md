@@ -73,10 +73,29 @@ Si no hay corrección disponible, el responsable de seguridad documenta el riesg
 | Los secretos se generan aleatorios (`scripts/gen-env.py`, `gen-backup-key.sh`), con longitud mínima que la app exige al arrancar | `config.py` (la app no arranca con secretos débiles) |
 | Los secretos nunca se registran: los logs y la bitácora descartan campos sensibles | `test_security_limits.py` (logs sin secretos) |
 
-## 4. Revisión de las políticas
+## 4. Política de retención de datos
+
+**Objetivo**: conservar cada dato el tiempo que hace falta y no más (ISO 27002 5.34 minimización, 8.10 eliminación de información), sin perder la evidencia que necesita la respuesta a incidentes. Decisión en [ADR-011](adr/011-retencion-de-la-bitacora.md).
+
+| Dato | Retención | Cómo se elimina | Comprobación |
+|---|---|---|---|
+| Bitácora `security_events` (incluye IPs) | **180 días** (mínimo, exigido por la BD) | `kotaro.purge_security_events()` vía `scripts/maintenance.sh` (cron diario); cada purga queda registrada (`events_purged`) | `test_retention.py` (16 pruebas) |
+| Refresh tokens | Hasta 7 días después de vencer | `purge_expired_refresh_tokens()` en el mismo script | `01_init.sql` §6.6 |
+| Respaldos | 7 copias (local y externo) | Rotación automática del servicio `backup` | [`respaldos.md`](respaldos.md) |
+| Logs de los contenedores | Hasta que se recrea el contenedor | Docker | — (para conservarlos: SIEM, prioridad 7) |
+| Cuentas y libros | Mientras exista la cuenta | `DELETE /users/v1/{username}` (admin); sus eventos quedan sin `user_id` | `test_functional.py` |
+
+| Regla | Comprobación |
+|---|---|
+| Nadie puede bajar la retención de la bitácora por debajo de 180 días ni borrar eventos recientes, tampoco el owner | Trigger `tg_security_events_immutable` + `test_retention.py` |
+| Con un incidente abierto, **se exporta la evidencia antes** de que cumpla 180 días ([`respuesta-incidentes.md`](respuesta-incidentes.md#5-evidencias)) | Informe del incidente |
+| Un dato purgado desaparece también de los respaldos en ≤ 7 días | Retención de los respaldos |
+
+## 5. Revisión de las políticas
 
 El responsable de seguridad las revisa **cada 6 meses** o después de un incidente de severidad alta o crítica, y anota la fecha y los cambios al final de este documento.
 
 | Fecha | Cambio |
 |---|---|
 | 2026-11-28 | Versión inicial |
+| 2026-11-28 | Política de retención de datos (sección 4) |
