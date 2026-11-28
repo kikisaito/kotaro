@@ -49,7 +49,7 @@ def init_security_headers(app: Flask, cors_origins: tuple[str, ...]) -> None:
             supports_credentials=False,
             # Solo responde con cabeceras CORS si la petición trae Origin.
             always_send=False,
-            methods=["GET", "POST", "PUT", "DELETE"],
+            methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
             allow_headers=["Authorization", "Content-Type"],
             expose_headers=["X-Request-ID", "Retry-After"],
             max_age=600,

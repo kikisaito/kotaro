@@ -1,7 +1,8 @@
 """API de la plataforma de auditoría de Kotaro (PLAN-plataforma.md).
 
-Fase 0: esqueleto. Sondas de salud, manejo de errores, cabeceras y logs. Los
-recursos (cuentas, proyectos, ejecuciones...) llegan en las fases siguientes.
+Fase 2: sondas de salud, errores RFC 9457, cabeceras, logs, rate limiting y
+cuentas (registro, sesión, MFA, términos y baja). Proyectos, contratos y
+ejecuciones llegan en las fases siguientes.
 """
 
 from __future__ import annotations
@@ -15,8 +16,9 @@ from .db import get_session, init_db
 from .errors import register_error_handlers
 from .logging_setup import setup_logging
 from .security.headers import init_security_headers
+from .security.ratelimit import limiter
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 
 def create_app(config: Config | None = None) -> Flask:
@@ -41,13 +43,21 @@ def create_app(config: Config | None = None) -> Flask:
     init_db(app, config)
     register_error_handlers(app)
     init_security_headers(app, config.cors_origins)
+    limiter.init_app(app)
+
+    from .routes import accounts, mfa
+
+    app.register_blueprint(accounts.bp)
+    app.register_blueprint(mfa.bp)
 
     @app.get("/health")
+    @limiter.exempt
     def health():
         """Sonda de vida: el proceso responde (no depende de la BD)."""
         return jsonify(status="ok", version=__version__, lab_mode=config.lab_mode)
 
     @app.get("/health/ready")
+    @limiter.exempt
     def ready():
         """Sonda de disponibilidad: la BD responde (503 genérico si no)."""
         get_session().execute(text("SELECT 1"))

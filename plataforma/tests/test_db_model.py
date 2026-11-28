@@ -128,12 +128,17 @@ class TestAccounts:
         assert alive == 0 and cut is not None  # las dos familias, y los access tokens
 
     def test_last_admin_cannot_be_removed(self, owner_engine, make_user):
+        # Sin depender de cuántos admins dejaron otras pruebas: en una transacción
+        # que se deshace, se degrada a los demás y se intenta borrar al último.
         admin = make_user(role="admin")
-        others = _sql(owner_engine, "SELECT count(*) FROM platform.users WHERE role = 'admin' AND id <> :a",
-                      {"a": admin}).scalar_one()
-        if others:  # otra prueba ya creó admins: se borran primero, dentro de la misma transacción
-            pytest.skip("hay más administradores en la BD de pruebas")
-        _fails(owner_engine, "DELETE FROM platform.users WHERE id = :a", {"a": admin}, match="último administrador")
+        with owner_engine.connect() as conn:
+            tx = conn.begin()
+            conn.execute(text("UPDATE platform.users SET role = 'analyst' WHERE role = 'admin' AND id <> :a"),
+                         {"a": admin})
+            with pytest.raises(DBAPIError, match="último administrador"):
+                with conn.begin_nested():
+                    conn.execute(text("DELETE FROM platform.users WHERE id = :a"), {"a": admin})
+            tx.rollback()
 
     def test_account_deletion_leaves_a_trace_without_personal_data(self, owner_engine, make_user):
         user = make_user()

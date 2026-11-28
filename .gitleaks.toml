@@ -12,19 +12,23 @@ description = "Valores de ejemplo y de prueba revisados (no son secretos)"
 regexes = [
   # Marcadores de .env.example: el valor real lo genera scripts/gen-env.py.
   '''cambia_esto[A-Za-z0-9_]*''',
-  '''genera_con_secrets_token_urlsafe_64''',
+  '''genera_con_secrets_token_urlsafe_(32|64)''',
   # Contraseñas de la BD efímera de pytest (servicio db-test, red interna,
   # se borra al terminar). Documentadas así a propósito en docker-compose.yml.
   '''solo-pruebas-[a-z0-9-]+''',
   # Llave AES de la BD efímera de pytest: es "solo-pruebas-llave-de-32-bytes!!" en base64.
   '''c29sby1wcnVlYmFzLWxsYXZlLWRlLTMyLWJ5dGVzISE''',
+  # Llaves de la BD efímera de pytest de la plataforma ("solo-pruebas-plataforma-llave-32"
+  # y "solo-pruebas-plataforma-hmac-32!" en base64), y su JWT_SECRET de prueba.
+  '''c29sby1wcnVlYmFzLXBsYXRhZm9ybWEtbGxhdmUtMzI''',
+  '''c29sby1wcnVlYmFzLXBsYXRhZm9ybWEtaG1hYy0zMiE''',
   # JWT de ejemplo de la especificación pública de VAmPI (usuario John.Doe,
   # vencido el 2022-12-04). Aparece en la spec y en la salida de Nuclei.
   '''eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9\.eyJleHAiOjE2NzAxNjA2MTcsImlhdCI6MTY3MDE2MDU1Nywic3ViIjoiSm9obi5Eb2UifQ\.n17N4AxTbL4_z65-NR46meoytauPDjImUxrLiUMSTQw''',
 ]
 # Contraseñas literales de las pruebas (p. ej. "Robada-123456"): solo dentro
-# de hardened/tests/, y solo para la regla genérica.
+# de las carpetas de pruebas, y solo para la regla genérica.
 [[allowlists]]
 description = "Contraseñas sintéticas de las pruebas de pytest"
 targetRules = ["generic-api-key"]
-paths = ['''^hardened/tests/''']
+paths = ['''^(hardened|plataforma)/tests/''']

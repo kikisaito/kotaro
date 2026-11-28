@@ -80,13 +80,14 @@ class TestHttp:
         try:
             r = app.test_client().get("/health/ready")
             assert r.status_code == 503 and r.headers["Retry-After"] == "5"
-            assert set(r.get_json()) == {"error", "request_id"}  # sin detalles internos
+            assert set(r.get_json()) == {"type", "title", "status", "code", "request_id"}  # sin detalles internos
         finally:
             app.extensions["kotaro.engine"].dispose()
 
     def test_unknown_route_is_a_generic_json_404(self, client):
         r = client.get("/no-existe")
-        assert r.status_code == 404 and set(r.get_json()) == {"error", "request_id"}
+        assert r.status_code == 404 and r.mimetype == "application/problem+json"
+        assert set(r.get_json()) == {"type", "title", "status", "code", "request_id"}
 
     def test_wrong_method_is_405(self, client):
         r = client.post("/health")

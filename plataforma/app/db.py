@@ -11,8 +11,8 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from flask import Flask, current_app, g
-from sqlalchemy import URL, create_engine, literal, text
+from flask import Flask, current_app, g, has_request_context
+from sqlalchemy import URL, create_engine, event, literal, text
 from sqlalchemy.dialects.postgresql import INET
 from sqlalchemy.engine import Engine
 from sqlalchemy.types import TIMESTAMP
@@ -43,10 +43,26 @@ def build_engine(config: Config) -> Engine:
     )
 
 
+def _set_rls_on_begin(session: Session, transaction, connection) -> None:
+    """Fija app.user_id al empezar CADA transacción de la petición.
+
+    set_config(..., true) solo dura la transacción: si la vista hace commit
+    (por ejemplo, para guardar un evento) y sigue trabajando, la transacción
+    nueva vuelve a tener el usuario. Sin usuario autenticado no se fija nada
+    y la RLS no deja ver ningún proyecto (falla cerrado).
+    """
+    if has_request_context():
+        user_id = g.get("rls_user_id")
+        if user_id is not None:
+            connection.execute(text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user_id)})
+
+
 def init_db(app: Flask, config: Config) -> None:
     engine = build_engine(config)
     app.extensions[_ENGINE_KEY] = engine
-    app.extensions[_SESSIONMAKER_KEY] = sessionmaker(bind=engine, expire_on_commit=False)
+    maker = sessionmaker(bind=engine, expire_on_commit=False)
+    event.listen(maker, "after_begin", _set_rls_on_begin)
+    app.extensions[_SESSIONMAKER_KEY] = maker
 
     @app.teardown_appcontext
     def _close_session(exc: BaseException | None) -> None:
@@ -81,9 +97,9 @@ def timestamptz(value: datetime):
 def set_rls_user(session: Session, user_id: uuid.UUID) -> None:
     """Fija el usuario para Row-Level Security en la transacción actual.
 
-    Obligatorio antes de tocar `books`: sin esto la BD no devuelve filas.
-    El tercer argumento `true` limita la variable a esta transacción, así que
-    no se filtra a otra petición que reutilice la conexión del pool.
+    Normalmente no hace falta llamarla: _set_rls_on_begin lo hace en cada
+    transacción de una petición autenticada. El tercer argumento `true` limita
+    la variable a la transacción: no se filtra a otra petición del pool.
     """
     session.execute(
         text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user_id)}

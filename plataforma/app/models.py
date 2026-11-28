@@ -1,17 +1,116 @@
 """Modelos ORM de la plataforma.
 
-Fase 0: solo la base declarativa y el esquema. Las tablas (proyectos,
-contratos, identidades, ejecuciones, hallazgos...) llegan en la fase 1 con
-sus migraciones (PLAN-plataforma.md, sección 4).
+Reflejan las migraciones (plataforma/migrations/sql/). La BD es la fuente de
+verdad: estos modelos nunca crean tablas.
+
+Igual que en el laboratorio: platform_app tiene permisos de INSERT y UPDATE
+columna por columna, así que las escrituras se hacen con insert()/update()
+explícitos, nombrando solo las columnas permitidas (session.add() incluiría
+columnas no asignadas y la BD respondería "permission denied").
+
+Fase 2: cuentas, sesiones y bitácora. El resto de las tablas se mapea en la
+fase que las usa.
 """
 
 from __future__ import annotations
 
-from sqlalchemy import MetaData
-from sqlalchemy.orm import DeclarativeBase
+import uuid
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import BigInteger, Date, FetchedValue, ForeignKey, Integer, LargeBinary, MetaData, String, Text, text
+from sqlalchemy.dialects.postgresql import CITEXT, INET, JSONB, UUID
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.types import CHAR, TIMESTAMP
 
 SCHEMA = "platform"
+TZ = TIMESTAMP(timezone=True)
+NOW = text("now()")
 
 
 class Base(DeclarativeBase):
     metadata = MetaData(schema=SCHEMA)
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True,
+                                          server_default=text("gen_random_uuid()"))
+    username: Mapped[str] = mapped_column(CITEXT, nullable=False)
+    email: Mapped[str] = mapped_column(CITEXT, nullable=False)
+    password_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    role: Mapped[str] = mapped_column(Text, nullable=False, server_default="analyst")
+    failed_login_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    locked_until: Mapped[datetime | None] = mapped_column(TZ)
+    password_changed_at: Mapped[datetime] = mapped_column(TZ, nullable=False, server_default=NOW)
+    sessions_valid_after: Mapped[datetime | None] = mapped_column(TZ)
+    totp_secret: Mapped[bytes | None] = mapped_column(LargeBinary)
+    totp_pending: Mapped[bytes | None] = mapped_column(LargeBinary)
+    mfa_enabled_at: Mapped[datetime | None] = mapped_column(TZ)
+    totp_last_step: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(TZ)
+    terms_version: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(TZ, nullable=False, server_default=NOW)
+    updated_at: Mapped[datetime] = mapped_column(TZ, nullable=False, server_default=NOW)
+
+    @property
+    def mfa_enabled(self) -> bool:
+        return self.mfa_enabled_at is not None
+
+    def __repr__(self) -> str:  # nunca incluye el hash ni el secreto TOTP
+        return f"<User {self.username!r} role={self.role!r}>"
+
+
+class RefreshToken(Base):
+    __tablename__ = "refresh_tokens"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)  # = jti
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.users.id"), nullable=False)
+    family_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    token_hash: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(TZ, nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(TZ)
+    revoked_at: Mapped[datetime | None] = mapped_column(TZ)
+    replaced_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    ip: Mapped[str | None] = mapped_column(INET)
+    user_agent: Mapped[str | None] = mapped_column(String(256))
+    created_at: Mapped[datetime] = mapped_column(TZ, nullable=False, server_default=NOW)
+
+
+class SecurityEvent(Base):
+    """Bitácora de solo inserción: la app inserta, no lee (sin RETURNING, como el laboratorio)."""
+
+    __tablename__ = "security_events"
+    __table_args__ = {"implicit_returning": False}
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False,
+                                    server_default=FetchedValue())
+    event_type: Mapped[str] = mapped_column(Text, nullable=False)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    project_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    ip: Mapped[str | None] = mapped_column(INET)
+    path: Mapped[str | None] = mapped_column(String(256))
+    host_hmac: Mapped[bytes | None] = mapped_column(LargeBinary)
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(TZ, nullable=False, server_default=NOW)
+
+
+class Run(Base):
+    """Solo lo que la baja de cuenta necesita en la fase 2 (¿hay ejecuciones activas?)."""
+
+    __tablename__ = "runs"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class DailyMetric(Base):
+    """Contadores anónimos por día (sin usuario ni proyecto): panel del administrador."""
+
+    __tablename__ = "daily_metrics"
+
+    date: Mapped[datetime] = mapped_column(Date, primary_key=True)
+    metric: Mapped[str] = mapped_column(Text, primary_key=True)
+    value: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")

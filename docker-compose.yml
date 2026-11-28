@@ -296,6 +296,12 @@ services:
       # Modo laboratorio (ADR-016): solo en desarrollo, nunca en producción.
       KOTARO_LAB_MODE: ${KOTARO_LAB_MODE:-0}
       CORS_ORIGINS: ${PLATFORM_CORS_ORIGINS:-}
+      # Secretos propios, distintos de los del laboratorio (ADR-015).
+      JWT_SECRET: ${PLATFORM_JWT_SECRET:?falta PLATFORM_JWT_SECRET en .env}
+      DATA_ENCRYPTION_KEY: ${PLATFORM_DATA_ENCRYPTION_KEY:?falta PLATFORM_DATA_ENCRYPTION_KEY en .env}
+      AUDIT_HMAC_KEY: ${PLATFORM_AUDIT_HMAC_KEY:?falta PLATFORM_AUDIT_HMAC_KEY en .env}
+      LOGIN_RATE_LIMIT: ${PLATFORM_LOGIN_RATE_LIMIT:-5 per minute}
+      GLOBAL_RATE_LIMIT: ${PLATFORM_GLOBAL_RATE_LIMIT:-100 per minute}
     depends_on:
       platform-migrate:
         condition: service_completed_successfully
@@ -550,6 +556,9 @@ services:
       DB_PASSWORD: solo-pruebas-papp-0000
       PLATFORM_OWNER_DB_PASSWORD: solo-pruebas-powner-000
       PLATFORM_WORKER_DB_PASSWORD: solo-pruebas-pworker-00
+      JWT_SECRET: solo-pruebas-plataforma-jwt-de-al-menos-32
+      DATA_ENCRYPTION_KEY: c29sby1wcnVlYmFzLXBsYXRhZm9ybWEtbGxhdmUtMzI
+      AUDIT_HMAC_KEY: c29sby1wcnVlYmFzLXBsYXRhZm9ybWEtaG1hYy0zMiE
     depends_on:
       platform-db-test:
         condition: service_healthy
