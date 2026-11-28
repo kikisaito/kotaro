@@ -144,9 +144,10 @@ jobs:
       # descargar el log (que exige iniciar sesión en GitHub).
       - name: pytest contra PostgreSQL efímero
         run: |
+          set +e   # el shell de Actions usa -e -o pipefail: sin esto, no se llegaría a anotar
           docker compose --profile test run --rm --build tests 2>&1 | tee pytest-laboratorio.log
           status=${PIPESTATUS[0]}
-          { grep -E '^(FAILED|ERROR) |^E  ' pytest-laboratorio.log || true; } | head -30 | \
+          { grep -E '^(FAILED|ERROR)|^E  |Coverage failure|Error' pytest-laboratorio.log || true; } | head -30 | \
             while IFS= read -r line; do echo "::error title=pytest del laboratorio::${line}"; done
           exit "$status"
 
@@ -154,10 +155,12 @@ jobs:
       # su propia BD efímera y su propio umbral de cobertura.
       - name: pytest de la plataforma
         run: |
+          set +e   # el shell de Actions usa -e -o pipefail: sin esto, no se llegaría a anotar
           docker compose --profile test run --rm --build platform-tests 2>&1 | tee pytest-plataforma.log
           status=${PIPESTATUS[0]}
-          { grep -E '^(FAILED|ERROR) |^E  ' pytest-plataforma.log || true; } | head -30 | \
+          { grep -E '^(FAILED|ERROR)|^E  |Coverage failure|Error' pytest-plataforma.log || true; } | head -30 | \
             while IFS= read -r line; do echo "::error title=pytest de la plataforma::${line}"; done
+          [ "$status" -eq 0 ] || tail -n 5 pytest-plataforma.log | while IFS= read -r line; do echo "::error title=final del log::${line}"; done
           exit "$status"
 
       - name: Limpiar
