@@ -494,17 +494,20 @@ Recuerda que los escáneres casi no detectan BOLA. Por eso Newman es la métrica
 
 ## Fase 5: CI con GitHub Actions (día 5)
 
-`.github/workflows/security.yml`, que corre en cada push:
+[`.github/workflows/security.yml`](.github/workflows/security.yml), que corre en cada push y pull request (y a mano con `workflow_dispatch`):
 
-0. **Preparación del runner** (no hay `.env` ni certificados en el repo, a propósito):
-   - Genera `.env` a partir de `.env.example`, reemplazando los secretos con `python -c "import secrets; print(secrets.token_urlsafe(64))"`.
-   - Genera un certificado autofirmado con `openssl req -x509 -newkey rsa:2048 -nodes -subj "/CN=localhost" -keyout nginx/certs/localhost-key.pem -out nginx/certs/localhost.pem -days 1` (mkcert no está en el runner). Newman corre con `--insecure` en CI.
-1. **Semgrep** sobre `hardened/` y falla con hallazgos de severidad ERROR.
-2. **pytest**, con un servicio `postgres` del workflow como BD de prueba.
-3. Levanta el stack con `docker compose up -d --wait` (espera los healthchecks).
-4. **Newman** con el environment `hardened` y falla si alguna prueba falla.
-5. **ZAP API scan** (no el baseline, que es pasivo) contra la especificación, con `-O https://localhost:8443` y la red `host` (`--network host`), y falla con hallazgos altos.
-6. Sube los reportes como artifacts del workflow.
+1. **Semgrep** sobre `hardened/` (sin las pruebas), con los mismos rulesets que la auditoría; falla con hallazgos de severidad ERROR.
+2. **pytest** con `docker compose --profile test run --rm --build tests`; falla si una prueba falla o la cobertura baja del 80 %.
+3. **e2e** (después de los dos anteriores):
+   - Prepara el runner sin secretos en el repo: `python scripts/gen-env.py` (`.env` con secretos aleatorios) y `bash nginx/gen-dev-cert.sh 1` (certificado de 1 día).
+   - Levanta el stack con `docker compose up -d --build --wait` y corre el seed.
+   - Comprueba TLS y cabeceras con curl.
+   - Corre `bash audits/run.sh after newman k6 semgrep zap`, la misma auditoría que la Fase 4.2.
+   - `python3 audits/check.py after` falla si alguna prueba de Newman no pasa, si k6 no ve un 429 antes del 6º intento, si Semgrep da un ERROR o si ZAP da una alerta alta.
+   - Publica las métricas en el resumen del job y sube `audits/after/` como artifact. Si algo falla, muestra los logs del stack.
+4. Las actions van fijadas por **commit SHA**, no por tag (un tag se puede mover; Semgrep se lo marca a VAmPI). Permisos mínimos: `contents: read`.
+
+Antes de subirlo se validó con `actionlint` y se simularon todos sus pasos en una copia limpia del repo (sin `.env`, certificados ni el clon de VAmPI).
 
 ✅ **Hecho cuando**: el badge del workflow está en verde en el README.
 

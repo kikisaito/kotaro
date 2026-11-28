@@ -1,5 +1,7 @@
 # kotaro: Hardening de API REST
 
+[![security](https://github.com/kikisaito/kotaro/actions/workflows/security.yml/badge.svg)](https://github.com/kikisaito/kotaro/actions/workflows/security.yml)
+
 Comparación entre una API deliberadamente vulnerable ([VAmPI](https://github.com/erev0s/VAmPI)) y una versión endurecida propia que expone los mismos endpoints. Las mismas pruebas (Newman, k6, ZAP) corren contra ambas; solo cambia la URL base.
 
 ```
@@ -20,7 +22,7 @@ Comparación entre una API deliberadamente vulnerable ([VAmPI](https://github.co
 ## Levantar la versión endurecida
 
 ```bash
-cp .env.example .env          # y reemplaza TODOS los valores (ver comentarios)
+python scripts/gen-env.py     # crea .env con secretos aleatorios (o copia .env.example y edítalo)
 bash nginx/gen-dev-cert.sh    # certificado TLS local (o usa mkcert)
 docker compose up -d --build --wait && docker compose run --rm seed
 ```
@@ -56,6 +58,10 @@ python audits/summarize.py --write   # -> docs/metricas.md
 ```
 
 Newman (colección de seguridad, la métrica principal), k6, Semgrep, ZAP y Nuclei, con las mismas imágenes y parámetros contra las dos versiones. Resultados en [docs/metricas.md](docs/metricas.md) y [docs/hallazgos.md](docs/hallazgos.md).
+
+## CI
+
+[`.github/workflows/security.yml`](.github/workflows/security.yml) corre en cada push: Semgrep (falla con hallazgos ERROR), pytest (falla con cobertura menor al 80 %) y un job que levanta el stack completo y corre Newman, k6, Semgrep y el ZAP API scan; [`audits/check.py`](audits/check.py) lo hace fallar si alguna prueba de seguridad no pasa o hay alertas altas. Los reportes quedan como artifact del workflow.
 
 ## Documentación
 
