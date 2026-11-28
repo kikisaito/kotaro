@@ -5,12 +5,13 @@
 #            vulnerabilidad conocida (ISO 27002 8.8)
 #   secrets  gitleaks sobre TODO el historial de git; falla con cualquier
 #            secreto (excepciones revisadas en .gitleaks.toml)
-#   image    Trivy sobre la imagen de producción (HIGH/CRITICAL con
+#   image    Trivy sobre las imágenes de la API, la BD y el respaldo (HIGH/CRITICAL con
 #            corrección disponible) y sobre la configuración (Dockerfile)
 #   pytest   pruebas contra PostgreSQL real; falla con cobertura < 80 %
 #   e2e      levanta el stack completo (Nginx TLS + API + BD) y corre Newman,
 #            k6, Semgrep y el ZAP API scan con audits/run.sh; audits/check.py
-#            falla si alguna prueba de seguridad no pasa o hay alertas altas
+#            falla si alguna prueba de seguridad no pasa o hay alertas altas.
+#            Después, respaldo cifrado y restauración verificada.
 #
 # Las actions van fijadas por commit SHA (un tag se puede mover) y las
 # herramientas por versión exacta (las mismas que se usan en local).
@@ -85,14 +86,21 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Construir la imagen de producción
-        run: docker build --target runtime -t kotaro-api:ci hardened
-
-      - name: Vulnerabilidades de la imagen (HIGH/CRITICAL con corrección disponible)
+      - name: Construir las imágenes propias (API, BD y respaldo)
         run: |
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.2 \
-            image --quiet --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
-              --exit-code 1 kotaro-api:ci
+          docker build --target runtime -t kotaro-api:ci hardened
+          docker build -t kotaro-db:ci hardened/db
+          docker build -t kotaro-backup:ci backup
+
+      - name: Vulnerabilidades de las imágenes (HIGH/CRITICAL con corrección disponible)
+        run: |
+          for img in kotaro-api:ci kotaro-db:ci kotaro-backup:ci; do
+            echo "::group::$img"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.2 \
+              image --quiet --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+                --exit-code 1 "$img"
+            echo "::endgroup::"
+          done
 
       - name: Configuración insegura (Dockerfile)
         run: |
@@ -154,6 +162,13 @@ jobs:
 
       - name: Verificar resultados
         run: python3 audits/check.py after newman k6 semgrep zap
+
+      # ISO 27002 8.13: un respaldo que nunca se restauró no está probado.
+      - name: Respaldo cifrado (3-2-1) y restauración verificada
+        run: |
+          bash scripts/gen-backup-key.sh
+          docker compose --profile backup run --rm backup
+          bash scripts/restore-test.sh
 
       - name: Métricas
         if: always()

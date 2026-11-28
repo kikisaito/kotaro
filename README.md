@@ -35,6 +35,16 @@ El usuario `admin` tiene **MFA obligatorio** (TOTP): agrega `SEED_ADMIN_TOTP_SEC
 curl -k https://localhost:8443/health
 ```
 
+## Respaldos 3-2-1
+
+```bash
+bash scripts/gen-backup-key.sh                        # una vez: par de llaves de age
+docker compose --profile backup run --rm backup       # respaldo cifrado + copia externa
+bash scripts/restore-test.sh                          # restauración verificada (14 comprobaciones)
+```
+
+Respaldos cifrados con `age` (el servidor cifra con la llave pública y no puede descifrar), rol de BD de solo lectura, retención de 7 copias y una copia fuera del sitio por `rclone`. **Guarda la llave privada `backups/keys/kotaro-backup.key` fuera de este equipo.** Detalle en [docs/respaldos.md](docs/respaldos.md).
+
 ## Pruebas automatizadas
 
 ```bash
@@ -84,6 +94,7 @@ Antes de cada commit, `pre-commit` busca secretos y claves privadas (`pip instal
 - [docs/hallazgos.md](docs/hallazgos.md): hallazgos de VAmPI mapeados a OWASP y el control que los cierra.
 - [docs/metricas.md](docs/metricas.md): métricas comparadas del antes y el después.
 - [docs/pruebas-estres.md](docs/pruebas-estres.md): pruebas de estrés por módulo, escenarios no esperados (entradas maliciosas, concurrencia) y resiliencia ante caídas.
+- [docs/respaldos.md](docs/respaldos.md): política y procedimiento de respaldos (3-2-1, llaves, RPO/RTO, restauración).
 - [docs/cumplimiento.md](docs/cumplimiento.md): evaluación frente a OWASP, ISO/IEC 27002:2022 y el checklist de seguridad, con hoja de ruta.
 
 ## Controles implementados (OWASP API Security Top 10, 2023)

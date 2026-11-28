@@ -1,6 +1,6 @@
 # Versiones de la auditoría (after)
 
-- Fecha: 2026-11-28T04:56:27Z
+- Fecha: 2026-11-28T05:29:17Z
 - Objetivo: https://nginx:8443 (red Docker kotaro_frontend)
 
 | Herramienta | Imagen |

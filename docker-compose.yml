@@ -18,7 +18,8 @@ x-hardening: &hardening
 
 services:
   db:
-    image: postgres:16-alpine
+    build: ./hardened/db
+    image: kotaro-db:dev
     restart: unless-stopped
     # Solo las variables que la BD necesita (no todo el .env: el JWT_SECRET
     # no tiene por qué estar en este contenedor).
@@ -28,11 +29,13 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD en .env}
       OWNER_DB_PASSWORD: ${OWNER_DB_PASSWORD:?falta OWNER_DB_PASSWORD en .env}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?falta APP_DB_PASSWORD en .env}
+      BACKUP_DB_PASSWORD: ${BACKUP_DB_PASSWORD:?falta BACKUP_DB_PASSWORD en .env}
       # SCRAM también para conexiones locales: nada de "trust".
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./hardened/db/01_init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+      - ./hardened/db/02_backup_role.sql:/docker-entrypoint-initdb.d/02_backup_role.sql:ro
     # Sin "ports": la BD no se publica en el host (además, el 5432 local
     # suele estar ocupado). Se alcanza por la red interna "backend".
     networks: [backend]
@@ -133,6 +136,95 @@ services:
         condition: service_healthy
     networks: [backend]
 
+  # --- Respaldos 3-2-1 (ISO 27002 8.13) ---------------------------------------
+  #   bash scripts/gen-backup-key.sh                          (una vez: llave age)
+  #   docker compose --profile backup run --rm backup          (respaldo)
+  #   docker compose --profile backup run --rm restore-test    (restauración verificada)
+  #
+  # Copia 1: la BD viva (volumen pgdata).
+  # Copia 2: ./backups/data en el host (otro medio, fuera de Docker).
+  # Copia 3: almacenamiento S3 "offsite" (aquí, rclone serve s3 con su propio
+  #          volumen; en producción, las mismas variables apuntan a un S3 o a
+  #          Google Drive fuera del servidor).
+  backup:
+    profiles: [backup]
+    build: ./backup
+    image: kotaro-backup:dev
+    <<: *hardening
+    environment:
+      PGHOST: db
+      PGDATABASE: ${POSTGRES_DB}
+      PGUSER: kotaro_backup
+      PGPASSWORD: ${BACKUP_DB_PASSWORD}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+      BACKUP_RETENTION: ${BACKUP_RETENTION:-7}
+      BACKUP_OFFSITE_REMOTE: offsite:kotaro-backups
+      RCLONE_CONFIG_OFFSITE_TYPE: s3
+      RCLONE_CONFIG_OFFSITE_PROVIDER: Rclone
+      RCLONE_CONFIG_OFFSITE_ENDPOINT: http://offsite:9000
+      RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID: ${OFFSITE_ACCESS_KEY:-}
+      RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY: ${OFFSITE_SECRET_KEY:-}
+      RCLONE_CONFIG_OFFSITE_FORCE_PATH_STYLE: "true"
+      RCLONE_CONFIG_DIR: /tmp
+      # Si el destino externo falla, el respaldo debe fallar rápido y con
+      # error, no quedarse reintentando sin fin.
+      RCLONE_RETRIES: "2"
+      RCLONE_LOW_LEVEL_RETRIES: "3"
+      RCLONE_CONTIMEOUT: 10s
+      RCLONE_TIMEOUT: 60s
+    volumes:
+      - ./backups/data:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+      offsite:
+        condition: service_started
+    networks: [backend, offsitenet]
+
+  offsite:
+    profiles: [backup]
+    image: kotaro-backup:dev
+    <<: *hardening
+    command: ["rclone", "serve", "s3", "/data", "--addr", ":9000",
+              "--auth-key", "${OFFSITE_ACCESS_KEY:-x},${OFFSITE_SECRET_KEY:-x}"]
+    environment:
+      RCLONE_CONFIG_DIR: /tmp
+    volumes:
+      - offsite-data:/data
+    networks: [offsitenet]
+
+  restore-db:
+    profiles: [backup]
+    image: kotaro-db:dev
+    environment:
+      POSTGRES_PASSWORD: solo-restauracion-desechable-0000
+    tmpfs: ["/var/lib/postgresql/data:uid=70,gid=70,mode=0700"]
+    networks: [restorenet]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  restore-test:
+    profiles: [backup]
+    image: kotaro-backup:dev
+    <<: *hardening
+    command: ["restore-test.sh"]
+    environment:
+      PGHOST: restore-db
+      PGUSER: postgres
+      PGPASSWORD: solo-restauracion-desechable-0000
+      AGE_IDENTITY_FILE: /keys/kotaro-backup.key
+      AGE_IDENTITY: ${AGE_IDENTITY:-}
+    volumes:
+      - ./backups/data:/backups:ro
+      - ./backups/keys:/keys:ro
+    depends_on:
+      restore-db:
+        condition: service_healthy
+    networks: [restorenet]
+
   # --- Pruebas automatizadas (paso 2.15) --------------------------------------
   #   docker compose --profile test run --rm --build tests
   #
@@ -141,17 +233,20 @@ services:
   # puerto, y se borra al detener el contenedor.
   db-test:
     profiles: [test]
-    image: postgres:16-alpine
+    build: ./hardened/db
+    image: kotaro-db:dev
     environment:
       POSTGRES_DB: kotaro_test
       POSTGRES_USER: postgres_admin
       POSTGRES_PASSWORD: solo-pruebas-admin-0000
       OWNER_DB_PASSWORD: solo-pruebas-owner-0000
       APP_DB_PASSWORD: solo-pruebas-app-00000
+      BACKUP_DB_PASSWORD: solo-pruebas-backup-0000
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
-    tmpfs: [/var/lib/postgresql/data]
+    tmpfs: ["/var/lib/postgresql/data:uid=70,gid=70,mode=0700"]
     volumes:
       - ./hardened/db/01_init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+      - ./hardened/db/02_backup_role.sql:/docker-entrypoint-initdb.d/02_backup_role.sql:ro
     networks: [testnet]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres_admin -d kotaro_test -h 127.0.0.1"]
@@ -172,6 +267,7 @@ services:
       DB_USER: kotaro_app
       DB_PASSWORD: solo-pruebas-app-00000
       OWNER_DB_PASSWORD: solo-pruebas-owner-0000
+      BACKUP_DB_PASSWORD: solo-pruebas-backup-0000
       JWT_SECRET: solo-pruebas-jwt-secret-de-al-menos-32-caracteres
       DATA_ENCRYPTION_KEY: c29sby1wcnVlYmFzLWxsYXZlLWRlLTMyLWJ5dGVzISE
       CORS_ORIGINS: https://localhost:8443
@@ -181,6 +277,10 @@ services:
     networks: [testnet]
 
 networks:
+  offsitenet:
+    internal: true
+  restorenet:
+    internal: true
   testnet:
     internal: true
   backend:
@@ -189,3 +289,4 @@ networks:
 
 volumes:
   pgdata:
+  offsite-data:   # el "sitio externo" de la demo; en producción, otro servidor o nube

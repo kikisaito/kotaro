@@ -14,13 +14,13 @@ La columna **Rescatable** marca lo que se puede tomar del trabajo de [hindama-ba
 | Área | Requisito | Estado | Evidencia / qué falta | Rescatable |
 |---|---|---|---|---|
 | Riesgos y gobernanza | Análisis de vulnerabilidades | ✅ | Fase 4 (Newman, ZAP, Nuclei, Semgrep, k6), [`hallazgos.md`](hallazgos.md); repetido en cada push por el CI | Modelo STRIDE (`amenazas.md`) |
-| | Políticas claras (acceso, respaldo, parcheo) | ❌ | No hay políticas escritas. Falta un documento corto por política con responsable y frecuencia | Formato ADR para decisiones |
+| | Políticas claras (acceso, respaldo, parcheo) | 🟡 | Política de respaldo escrita ([`respaldos.md`](respaldos.md)); faltan las de acceso y parcheo | Formato ADR para decisiones |
 | | Segregación de funciones | 🟡 | En el sistema: roles de BD `kotaro_owner` / `kotaro_app` / `kotaro_auditor`, usuario vs. admin, la API no puede leer la bitácora. En el proceso: un solo desarrollador, sin revisión obligatoria de PR | Rama protegida + revisión de PR |
 | Acceso y datos | Autenticación multifactor (MFA) | ✅ | TOTP (RFC 6238) opcional para usuarios y **obligatorio para administradores**, exigido por la API (sesión con `amr` = `otp`) y por la BD (trigger); ver sección 7 | Basado en la ADR-018 de hindama |
 | | Identidades con mínimo privilegio | ✅ | Permisos de BD columna por columna, RLS, rol leído de la BD en cada petición, contenedores sin root ni capacidades | — |
 | | Cifrado en tránsito | 🟡 | TLS 1.2/1.3 cliente → Nginx. Dentro de la red Docker (Nginx → API → BD) va en claro, aislado en una red interna | `rds.force_ssl` / TLS a la BD |
 | | Cifrado en reposo | ❌ | Los `secret` de los libros y el volumen de PostgreSQL están en claro (las contraseñas sí, con argon2id) | **ADR-007**: AES-256-GCM con AAD y versión de llave |
-| | Copias de seguridad 3-2-1 verificadas | ❌ | No hay respaldos | **ADR-003**: `pg_dump` + cifrado con `age` + copia fuera del host + restauración probada |
+| | Copias de seguridad 3-2-1 verificadas | ✅ | `pg_dump` cifrado con `age`, 3 copias en 2 medios con 1 fuera del sitio, retención de 7, restauración verificada en cada push; ver [`respaldos.md`](respaldos.md) | Basado en la ADR-003 de hindama |
 | Monitoreo e incidentes | EDR / XDR | ➖ | Control del host, fuera del alcance de la API | — |
 | | SIEM | 🟡 | Logs JSON con `request_id` (Nginx y API) y bitácora de eventos de seguridad listos para ingerir; falta el colector y las reglas de alerta | — |
 | | Plan de respuesta a incidentes documentado y ensayado | ❌ | Hay eventos (`token_reuse`, `login_locked`, `rate_limited`…) pero no un procedimiento ni simulacros | — |
@@ -49,7 +49,7 @@ La columna **Rescatable** marca lo que se puede tomar del trabajo de [hindama-ba
 | 5.9 Inventario de activos | ✅ | [`inventario.md`](inventario.md), imágenes fijadas por digest, dependencias fijadas |
 | 5.15 – 5.18 Control de acceso e información de autenticación | ✅ | Mínimo privilegio, argon2id, rotación de tokens, rol desde la BD |
 | 5.24 – 5.28 Gestión de incidentes | 🟡 | Detección (eventos y logs) y evidencia (bitácora inmutable con `request_id`); faltan plan, roles y simulacros |
-| 5.29 / 5.30 Continuidad y preparación TIC | ❌ | Sin respaldos ni RTO/RPO definidos; la prueba de resiliencia mide el tiempo de recuperación |
+| 5.29 / 5.30 Continuidad y preparación TIC | 🟡 | RPO 24 h, RTO medido en cada restauración verificada, procedimiento de restauración documentado ([`respaldos.md`](respaldos.md)); falta un plan de continuidad completo y un simulacro |
 | 5.34 Privacidad y datos personales | 🟡 | La bitácora guarda IPs sin plazo de retención. Rescatable: retención de 6 meses y purga (ADR-015) |
 | 5.35 Revisión independiente | 🟡 | Auditoría con herramientas de terceros; falta revisión por otra persona |
 | 6.3 Concientización y capacitación | ➖ | Organizacional |
@@ -63,10 +63,10 @@ La columna **Rescatable** marca lo que se puede tomar del trabajo de [hindama-ba
 | 8.5 Autenticación segura | ✅ | MFA (TOTP) con anti-repetición atómica y bloqueo ante códigos incorrectos, bloqueo progresivo, mensajes uniformes, JWT corto |
 | 8.6 Gestión de capacidad | ✅ | Pruebas de estrés por módulo con límites medidos ([`pruebas-estres.md`](pruebas-estres.md)) |
 | 8.7 Protección contra malware | ➖ | Del host |
-| 8.8 Gestión de vulnerabilidades técnicas | ✅ | `pip-audit` y Trivy (imagen y configuración) en el CI; parches del sistema base en cada build. Primera corrida: corregidos `pytest` (CVE-2025-71176) y `libzstd1` (CVE-2026-124851) |
+| 8.8 Gestión de vulnerabilidades técnicas | ✅ | `pip-audit` y Trivy (las imágenes de API, BD y respaldo, y la configuración) en el CI; parches del sistema base en cada build; `gosu` eliminado de las imágenes de PostgreSQL. Primera corrida: corregidos `pytest` (CVE-2025-71176) y `libzstd1` (CVE-2026-124851) |
 | 8.9 Gestión de la configuración | ✅ | Todo en código (compose, nginx.conf, 01_init.sql), imágenes por digest, `.env` generado |
 | 8.12 Prevención de fuga de datos | ✅ | Esquemas de salida con lista blanca, errores sin trazas, logs sin secretos (probado) |
-| 8.13 Respaldo de la información | ❌ | Rescatable: ADR-003 |
+| 8.13 Respaldo de la información | ✅ | Respaldo cifrado 3-2-1, rol de solo lectura, retención, checksum y restauración verificada en CI ([`respaldos.md`](respaldos.md)) |
 | 8.14 Redundancia | 🟡 | Recuperación automática medida (BD y API); una sola réplica: un reinicio corta el servicio unos segundos |
 | 8.15 Registro (logging) | ✅ | Logs JSON, bitácora de solo inserción, `request_id` de extremo a extremo |
 | 8.16 Monitoreo | 🟡 | Sondas de vida y disponibilidad (`/health`, `/health/ready`); falta un SIEM con alertas |
@@ -103,7 +103,7 @@ hindama es un proyecto más amplio (un escáner de APIs con frontend, Cognito y 
 |---|---|---|
 | ~~1~~ | ~~Jobs de `pip-audit`, Trivy y gitleaks en el CI~~ **Hecho** (ver sección 6) | 8.8, 8.25, DevSecOps |
 | ~~2~~ | ~~TOTP obligatorio para administradores~~ **Hecho** (ver sección 7) | 8.2, 8.5, MFA |
-| 3 | Respaldo cifrado + restauración verificada | 8.13, 5.30, 3-2-1 |
+| ~~3~~ | ~~Respaldo cifrado + restauración verificada~~ **Hecho** ([`respaldos.md`](respaldos.md)) | 8.13, 5.30, 3-2-1 |
 | 4 | Cifrado AES-GCM de `books.secret` | 8.24, cifrado en reposo |
 | 5 | Políticas (acceso, respaldo, parcheo) y plan de respuesta a incidentes con un simulacro | 5.1, 5.24–5.28 |
 | 6 | Retención de la bitácora, STRIDE y ADRs | 5.34, 5.7 |
@@ -141,3 +141,18 @@ Basado en la ADR-018 de hindama, adaptado a una API sin Cognito y con una mejora
 Dependencia nueva: `cryptography`. El job de `pip-audit` encontró vulnerabilidades en tres versiones seguidas (46.0.7, 48.0.1 y 49.0.0) antes de llegar a la 50.0.2, que es la que se usa.
 
 Riesgo aceptado (igual que en hindama): la primera activación ocurre con una sesión que solo usó contraseña. Para un administrador no aplica: la BD exige que ya tenga el MFA activo antes de serlo (el seed lo crea así).
+
+## 8. Implementado: respaldos 3-2-1 (prioridad 3)
+
+Detalle completo en [`respaldos.md`](respaldos.md). Resumen:
+
+| Pieza | Cómo |
+|---|---|
+| Volcado | `pg_dump` como `kotaro_backup`: solo lectura, `BYPASSRLS` (para incluir los libros), máximo 2 conexiones ([`02_backup_role.sql`](../hardened/db/02_backup_role.sql)) |
+| Cifrado | `age` con la llave pública en streaming: el servidor cifra pero no puede descifrar, y el volcado en claro no toca el disco |
+| 3-2-1 | BD viva + `./backups/data` en el host + copia S3 externa por `rclone`, verificada con `rclone check` |
+| Integridad y retención | SHA-256 por respaldo, manifiesto (esquema, conteos, roles) y retención de 7 en los dos sitios |
+| Restauración verificada | 14 comprobaciones en una BD desechable (esquema, datos, RLS, triggers, bitácora inmutable, permisos por columna, admins con MFA); en cada push en el CI |
+| Pruebas negativas | Un bit alterado → rechazado por SHA-256; llave equivocada → rechazado por age |
+
+**Hallazgo de esta ronda (control 8.8)**: al escanear la imagen de respaldo, Trivy encontró **26 vulnerabilidades (1 CRITICAL) en `gosu`** y otras **7 HIGH en Alpine**, ambas heredadas de la imagen oficial `postgres:16-alpine`, **que también usaba la BD del stack y el CI no escaneaba**. Corrección: una imagen propia de la BD ([`hardened/db/Dockerfile`](../hardened/db/Dockerfile)) con los parches de Alpine, que corre como `postgres` desde el arranque (sin root, así el entrypoint no necesita `gosu`) y sin `gosu`. Las tres imágenes propias (API, BD y respaldo) quedan con 0 vulnerabilidades HIGH/CRITICAL y el CI las escanea todas.
