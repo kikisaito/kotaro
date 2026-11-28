@@ -30,6 +30,7 @@ class Fake(BaseHTTPRequestHandler):
     deletes: list[str] = []
     delete_fail = False
     login_fail = False
+    deny_path: str | None = None
 
     def log_message(self, *a):
         pass
@@ -46,6 +47,8 @@ class Fake(BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
         if self.path == "/":
             return self._send(200, {"ok": True}, {"Server": "FakeServer/1.2"})
+        if Fake.deny_path and self.path == Fake.deny_path:
+            return self._send(401)
         if self.path == "/me":
             ok = Fake.valid_token and self.headers.get("Authorization") == f"Bearer {Fake.valid_token}"
             return self._send(200 if ok else 401)
@@ -87,6 +90,7 @@ def fake():
 @pytest.fixture(autouse=True)
 def _reset_fake():
     Fake.valid_token, Fake.issued, Fake.deletes, Fake.delete_fail, Fake.login_fail = None, 0, [], False, False
+    Fake.deny_path = None
 
 
 @pytest.fixture(autouse=True)
@@ -268,11 +272,15 @@ class TestExecution:
         detected = {d["finding_type"] for d in ctx.detections}
         assert {"configuration.missing_header.csp", "configuration.server_banner"} <= detected
         with owner_engine.connect() as c:
-            row = c.execute(text("SELECT verdict, observed FROM platform.results WHERE project_id = :p"),
-                            {"p": pid}).one()
-        assert row.verdict == "fail" and "csp" in row.observed
+            rows = {r.variant: r for r in c.execute(
+                text("SELECT variant, verdict, observed FROM platform.results WHERE project_id = :p"), {"p": pid})}
+        # Las cuatro comprobaciones quedan como filas distintas (antes la clave única descartaba tres).
+        assert set(rows) == {"headers", "cors", "errors", "tls"}
+        assert rows["headers"].verdict == "fail" and "csp" in rows["headers"].observed
+        assert rows["tls"].verdict == "fail" and rows["cors"].verdict == "pass"
         body = api.get(f"/projects/{pid}/runs/1", token=token).get_json()
-        assert body["progress"]["percent"] == 100 and body["progress"]["requests_sent"] == 1
+        # headers, cors y dos sondas de errores
+        assert body["progress"]["percent"] == 100 and body["progress"]["requests_sent"] == 4
 
     def test_rate_limit_is_enforced(self, project, worker_conn, settings):
         api, token, pid = project
@@ -315,6 +323,24 @@ class TestExecution:
             Fake.valid_token = "otro"        # la API invalida el token a mitad de la ejecución
         ctx, _ = _execute(worker_conn, settings, {"authentication": Probe(on_cell=revoke)})
         assert Fake.issued == 2              # re-login
+        assert _status(api, token, pid) == ("completed", "normal")
+
+    def test_permission_401_does_not_expire_the_identity(self, project, worker_conn, settings, owner_engine):
+        """VAmPI responde 401 cuando falta permiso (no solo con el token vencido): un re-login, no más,
+        y la identidad sigue activa porque su login funciona."""
+        api, token, pid = project
+        _run(api, token, pid, modules=("authentication",))
+
+        def denied(ctx, cell):
+            for _ in range(5):
+                assert ctx.request("GET", "/admin-only", cell.identity).status in (401, 404)
+        Fake.deny_path = "/admin-only"
+        _execute(worker_conn, settings, {"authentication": Probe(on_cell=denied)})
+        assert Fake.issued == 2          # el login inicial y un único re-login
+        with owner_engine.connect() as c:
+            status = c.execute(text("SELECT status FROM platform.identities WHERE project_id = :p AND auth_type = 'login'"),
+                               {"p": pid}).scalar_one()
+        assert status == "active"
         assert _status(api, token, pid) == ("completed", "normal")
 
     def test_failed_login_expires_the_identity_and_skips_its_cells(self, project, worker_conn, settings, owner_engine):

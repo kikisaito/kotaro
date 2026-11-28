@@ -12,9 +12,10 @@ poder saltarse vive aquí, en RunContext:
   la reconciliación lo detecta (worker.py).
 - Re-verificación de la propiedad antes de empezar (RF-20): si el código ya
   no está publicado, se cancela y el proyecto vuelve a pending.
-- Identidades: login automático y renovación del token ante un 401 (RF-30);
-  si sigue fallando, la identidad queda expired_credential y sus celdas se
-  omiten (RF-33).
+- Identidades: login automático y renovación del token ante un 401 (RF-30,
+  como mucho uno cada 30 s); si el login falla, la identidad queda
+  expired_credential y sus celdas se omiten (RF-33). Un 401 que persiste con
+  un login recién hecho es la respuesta de la API, no una credencial vencida.
 - Recursos creados (RN-06): se anotan ANTES de crearlos y se borran al final.
 - Toda petición sale por safe_http hacia el host verificado.
 """
@@ -42,6 +43,7 @@ log = logging.getLogger("kotaro.engine")
 DEFAULT_RPS = 5.0
 HEARTBEAT_SECONDS = 5.0
 CANCEL_CHECK_SECONDS = 0.5
+RELOGIN_SECONDS = 30.0   # como mucho un re-login cada 30 s por identidad
 
 
 class RunStop(Exception):
@@ -81,6 +83,7 @@ class Identity:
     anonymous: bool = False
     session: Session | None = None
     expired: bool = False
+    renewed_at: float = float("-inf")
 
 
 @dataclass
@@ -103,6 +106,12 @@ class Cell:
     operation: OperationInfo | None
     identity: Identity
     data: dict = field(default_factory=dict)
+
+    @property
+    def variant(self) -> str:
+        """Distingue varias comprobaciones de un módulo sobre la misma operación e identidad."""
+        d = self.data
+        return str(d.get("variant") or d.get("check") or d.get("param") or "")[:100]
 
 
 @dataclass
@@ -147,6 +156,7 @@ class RunContext:
         self.cells_evaluated = 0
         self.operations: list[OperationInfo] = []
         self.identities: list[Identity] = []
+        self.resources: list[dict] = []
         self.created: dict[uuid.UUID, Identity] = {}
         self.detections: list[dict] = []
 
@@ -198,6 +208,21 @@ class RunContext:
     def url(self, path: str) -> str:
         return self.project["base_url"].rstrip("/") + path
 
+    @property
+    def risk_confirmed(self) -> bool:
+        return bool(self.run["config"].get("confirmed_risk"))
+
+    def anonymous(self) -> "Identity":
+        return next(i for i in self.identities if i.anonymous)
+
+    def raw_request(self, method: str, path: str, *, headers: dict | None = None, body: bytes | None = None,
+                    max_bytes: int = 64 * 1024) -> Response:
+        """Petición sin identidad (para probar credenciales vacías o alteradas). Con límites y cancelación."""
+        return self._send(method, path, Session(), headers, body, max_bytes, False)
+
+    def session_headers(self, identity: "Identity") -> dict:
+        return dict(self._session(identity).headers)
+
     def _session(self, identity: Identity, renew: bool = False) -> Session:
         if identity.expired:
             raise IdentityExpired(identity.name)
@@ -224,13 +249,14 @@ class RunContext:
                 body: bytes | None = None, max_bytes: int = 64 * 1024, follow_redirects: bool = False) -> Response:
         session = self._session(identity)
         response = self._send(method, path, session, headers, body, max_bytes, follow_redirects)
-        if response.status == 401 and identity.auth_type == "login" and not identity.anonymous:
-            # El token pudo vencer a mitad de la ejecución: un re-login (RF-30).
+        if response.status == 401 and identity.auth_type == "login" and not identity.anonymous \
+                and self._clock() - identity.renewed_at >= RELOGIN_SECONDS:
+            # El token pudo vencer a mitad de la ejecución: un re-login (RF-30). Si el login falla, la
+            # identidad vence (en _session). Si funciona y la operación sigue en 401, la credencial es
+            # válida y el 401 es la respuesta de la API (falta de permiso): se devuelve tal cual.
+            identity.renewed_at = self._clock()
             session = self._session(identity, renew=True)
             response = self._send(method, path, session, headers, body, max_bytes, follow_redirects)
-            if response.status == 401:
-                self._expire(identity, "still_401_after_relogin")
-                raise IdentityExpired(identity.name)
         return response
 
     def _send(self, method, path, session, headers, body, max_bytes, follow_redirects) -> Response:
@@ -243,9 +269,10 @@ class RunContext:
     # Resultados y recursos creados ------------------------------------------------------------
     def record(self, cell: Cell, result: CellResult) -> None:
         self.execute(
-            "INSERT INTO platform.results (project_id, run_id, module, operation_id, identity_id, expected, observed, verdict) "
-            "VALUES (%(p)s, %(r)s, %(m)s, %(o)s, %(i)s, %(e)s, %(ob)s, %(v)s) ON CONFLICT DO NOTHING",
-            {"p": self.project["id"], "r": self.run["id"], "m": cell.module,
+            "INSERT INTO platform.results (project_id, run_id, module, operation_id, identity_id, variant, expected, "
+            "observed, verdict) VALUES (%(p)s, %(r)s, %(m)s, %(o)s, %(i)s, %(va)s, %(e)s, %(ob)s, %(v)s) "
+            "ON CONFLICT DO NOTHING",
+            {"p": self.project["id"], "r": self.run["id"], "m": cell.module, "va": cell.variant,
              "o": cell.operation.id if cell.operation else None, "i": cell.identity.id,
              "e": (result.expected or "")[:200] or None, "ob": (result.observed or "")[:200] or None,
              "v": result.verdict})
@@ -396,6 +423,8 @@ class Runner:
             identities.append(Identity(r["id"], r["name"], r["role"], r["auth_type"], r["field_name"], login,
                                        credential, anonymous=r["auth_type"] == "none"))
         ctx.identities = identities
+        ctx.resources = ctx.execute("SELECT resource_type, value, identity_id FROM platform.resources "
+                                    "WHERE project_id = %(p)s ORDER BY resource_type, value", {"p": pid})
 
     def _finish(self, ctx: RunContext, status: str, reason: str) -> None:
         ctx.execute(

@@ -122,7 +122,7 @@ La **identidad anónima** es una fila real con `auth_type = none`, creada con el
 | `claimed_by`, `started_at`, `heartbeat_at`, `cancel_requested_at`, `finished_at` | Para la cola, el latido y la cancelación |
 | `requests_sent`, `current_module`, `cells_planned`, `cells_evaluated` | Progreso para el SSE |
 
-**`results`** — Una celda evaluada `(run, module, operation, identity)`: la matriz y el registro de cobertura. `expected`, `observed`, `verdict` (`pass` / `fail` / `skipped` / `error`). Único con `NULLS NOT DISTINCT` (`operation_id` es nulo en las comprobaciones de toda la API). El motor escribe la celda **al terminarla**.
+**`results`** — Una celda evaluada `(run, module, operation, identity, variant)`: la matriz y el registro de cobertura. `variant` distingue varias comprobaciones del mismo módulo sobre la misma operación e identidad (las cuatro de configuración, un parámetro por celda en inyección SQL; migración 0008). `expected`, `observed`, `verdict` (`pass` / `fail` / `skipped` / `error`). Único con `NULLS NOT DISTINCT` (`operation_id` es nulo en las comprobaciones de toda la API). El motor escribe la celda **al terminarla**.
 
 **`created_resources`** — Lo que el motor creó en la API del usuario y debe borrar. Se anota **antes** de crearlo. `location`, `status` (`pending` / `deleted` / `failed`), `attempts`.
 

@@ -207,7 +207,20 @@ Un proyecto ajeno responde **404**, igual que uno inexistente.
 - **Estados**: `queued` → `running` → `completed` (`normal` o `limit_reached`), `cancelled` (`cancelled_by_user` o `verification_invalid`) o `failed` (`worker_lost`, `lost_in_queue` o `error`).
 - **Una ejecución activa por proyecto** (`run_active`). Exige el proyecto verificado (`project_not_verified`); antes de empezar, el worker **vuelve a comprobar** la verificación y, si ya no vale, cancela y deja el proyecto en `pending`.
 - **Módulos de riesgo** (`risky`): exigen `confirm_risk: true` en cada ejecución (`risk_confirmation_required`). Módulos desconocidos: `unknown_modules` con `available`.
-- **Módulos disponibles en la fase 6**: `configuration` (piloto: cabeceras de seguridad y banner). Los demás llegan en la fase 7. Lo detectado se convierte en hallazgos en la fase 9.
+- **Módulos** (fase 7; lo detectado se convierte en hallazgos en la fase 9):
+
+| Módulo | `risky` | Qué prueba | Tipos de hallazgo |
+|---|---|---|---|
+| `authentication` | no | GET protegidos sin credenciales, con token vacío, inválido o con la firma alterada; secreto JWT débil (offline, sin peticiones) | `authentication.no_auth_required`, `.invalid_token_accepted`, `.weak_token_secret` |
+| `configuration` | no | Cabeceras y banner, CORS con un origen ajeno, errores verbosos (ruta inexistente y JSON roto), HTTP sin TLS | `configuration.missing_header.*`, `.server_banner`, `.cors_permissive`, `.verbose_errors`, `.no_tls` |
+| `object_access` | no | BOLA: con dos identidades, cada una pide el recurso de la otra (solo GET; sin línea base del dueño, `skipped`) | `object_access.foreign_resource_read` |
+| `function_access` | sí | BFLA: cada identidad que no es admin (y la anónima) ejecuta las operaciones `admin_only`, solo con sus propios recursos | `function_access.admin_operation_allowed` |
+| `properties` | sí | Campos de la respuesta que el contrato no declara (nivel por nivel); alta con campos protegidos (`admin`, `role`…), salvo en el login | `properties.undeclared_field_exposed`, `.mass_assignment` |
+| `resource_consumption` | sí | Ráfaga de 30 GET, 12 logins fallidos con un usuario inventado, cuerpos de 64 KB y 2 MB, página de 100 000 | `resource_consumption.no_rate_limit`, `.login_no_rate_limit`, `.no_body_limit`, `.unbounded_pagination` |
+| `sql_injection` | sí | Parámetros de ruta y query de los GET: comilla (error) y condiciones booleanas; nada que modifique datos | `sql_injection.error_based`, `.boolean_based` |
+
+- **Límites conocidos de los módulos**: la ráfaga va al ritmo de la ejecución (`rps`); un límite por encima de ese ritmo no se ve. Mass assignment solo se afirma si la respuesta (o lo creado, vía `Location`) muestra lo guardado; si no, la celda queda `skipped`. La escritura en recursos ajenos (`object_access.foreign_resource_write`) no se prueba: modificaría datos de otra identidad.
+- **Resultados**: una fila por celda `(módulo, operación, identidad, variante)`; `variant` es la comprobación (`headers`, `cors`…) o el parámetro probado.
 - **Para el frontend**: abrir el SSE al crear la ejecución y reconectar con `reconnect`; si la conexión se corta, `GET /runs/{n}` da el mismo estado.
 
 ## Diferencias con el laboratorio
