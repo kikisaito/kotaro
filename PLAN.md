@@ -408,6 +408,17 @@ Eventos mínimos: `login_failed`, `login_locked`, `access_denied` (403/404 por p
 - **Funcionales**: el registro, el login y el CRUD de libros funcionan, para demostrar que no rompiste la API.
 - **Seguridad**: BOLA en libros y usuarios, mass assignment, JWT expirado, JWT con `alg: none`, reuso de refresh token, bloqueo de login, body grande y campo extra.
 
+Cómo correrlas (BD efímera en memoria, inicializada con el mismo `01_init.sql`):
+
+```bash
+docker compose --profile test run --rm --build tests
+docker compose --profile test rm -sf db-test     # al terminar
+```
+
+- Corren contra PostgreSQL real, así que prueban también RLS, triggers, funciones y permisos por columna.
+- Cada prueba crea usuarios con nombres únicos y reinicia el rate limiter; no hace falta limpiar la BD.
+- `filterwarnings = error` y `fail_under = 80` en `pyproject.toml`: un warning nuevo o una caída de cobertura rompen el CI.
+
 ✅ **Hecho cuando**: `pytest` pasa en verde y la cobertura de `security/` y `routes/` supera el 80 %.
 
 ---

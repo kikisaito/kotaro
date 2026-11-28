@@ -1,5 +1,11 @@
 # API endurecida de kotaro: Flask + Gunicorn sobre Python 3.12.
-FROM python:3.12-slim
+#
+# Etapas:
+#   base     dependencias de producción y código
+#   test     + dependencias de pruebas y hardened/tests (paso 2.15)
+#   runtime  imagen final de la API (la que se construye por defecto)
+
+FROM python:3.12-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -20,6 +26,19 @@ COPY --chown=root:root alembic.ini gunicorn.conf.py ./
 COPY --chown=root:root migrations ./migrations
 COPY --chown=root:root app ./app
 
+
+# --- Pruebas: docker compose --profile test run --rm tests -------------------
+FROM base AS test
+COPY requirements-dev.txt .
+RUN pip install --root-user-action=ignore -r requirements-dev.txt
+COPY --chown=root:root pyproject.toml ./
+COPY --chown=root:root tests ./tests
+USER kotaro
+CMD ["pytest"]
+
+
+# --- Imagen final de la API ---------------------------------------------------
+FROM base AS runtime
 USER kotaro
 EXPOSE 8000
 

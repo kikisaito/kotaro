@@ -31,6 +31,15 @@ La API queda en `https://localhost:8443` (certificado autofirmado: usa `curl -k`
 curl -k https://localhost:8443/health
 ```
 
+## Pruebas automatizadas
+
+```bash
+docker compose --profile test run --rm --build tests
+docker compose --profile test rm -sf db-test
+```
+
+pytest contra una BD PostgreSQL efímera con el mismo esquema: pruebas funcionales y de seguridad (BOLA, mass assignment, JWT, reuso de refresh tokens, bloqueo de login, rate limiting, cabeceras, CORS, privilegios de la BD). La cobertura mínima es del 80 %.
+
 ## Levantar la versión vulnerable (línea base)
 
 ```bash

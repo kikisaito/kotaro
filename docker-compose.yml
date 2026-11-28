@@ -46,7 +46,9 @@ services:
 
   # Migraciones de Alembic (paso 2.3). Corre como kotaro_owner y termina.
   migrate:
-    build: ./hardened
+    build:
+      context: ./hardened
+      target: runtime
     image: kotaro-api:dev
     <<: *hardening
     command: ["alembic", "upgrade", "head"]
@@ -128,7 +130,55 @@ services:
         condition: service_healthy
     networks: [backend]
 
+  # --- Pruebas automatizadas (paso 2.15) --------------------------------------
+  #   docker compose --profile test run --rm --build tests
+  #
+  # BD efímera (en memoria) inicializada con el mismo 01_init.sql que la real.
+  # Las contraseñas son solo de prueba: esta BD vive en una red interna, sin
+  # puerto, y se borra al detener el contenedor.
+  db-test:
+    profiles: [test]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: kotaro_test
+      POSTGRES_USER: postgres_admin
+      POSTGRES_PASSWORD: solo-pruebas-admin-0000
+      OWNER_DB_PASSWORD: solo-pruebas-owner-0000
+      APP_DB_PASSWORD: solo-pruebas-app-00000
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+    tmpfs: [/var/lib/postgresql/data]
+    volumes:
+      - ./hardened/db/01_init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    networks: [testnet]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres_admin -d kotaro_test -h 127.0.0.1"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  tests:
+    profiles: [test]
+    build:
+      context: ./hardened
+      target: test
+    image: kotaro-api:test
+    <<: *hardening
+    environment:
+      DB_HOST: db-test
+      DB_NAME: kotaro_test
+      DB_USER: kotaro_app
+      DB_PASSWORD: solo-pruebas-app-00000
+      OWNER_DB_PASSWORD: solo-pruebas-owner-0000
+      JWT_SECRET: solo-pruebas-jwt-secret-de-al-menos-32-caracteres
+      CORS_ORIGINS: https://localhost:8443
+    depends_on:
+      db-test:
+        condition: service_healthy
+    networks: [testnet]
+
 networks:
+  testnet:
+    internal: true
   backend:
     internal: true   # sin salida a internet ni acceso desde el host
   frontend: {}       # solo Nginx: la red con el puerto publicado

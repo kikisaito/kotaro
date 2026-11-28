@@ -1,0 +1,21 @@
+# Configuración de pytest y coverage (paso 2.15). La app no se empaqueta.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = [
+    "-ra",
+    "--strict-markers",
+    "-p", "no:cacheprovider",            # el contenedor de pruebas es de solo lectura
+    "--cov=app",
+    "--cov-report=term-missing:skip-covered",
+]
+filterwarnings = ["error"]                # cualquier warning nuevo rompe las pruebas
+
+[tool.coverage.run]
+data_file = "/tmp/.coverage"
+branch = true
+omit = ["app/seed.py"]                  # script de datos semilla, no es la API
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 80                          # meta del paso 2.15; hoy está en 98 %
