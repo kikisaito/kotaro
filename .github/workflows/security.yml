@@ -1,12 +1,19 @@
 # CI de seguridad de kotaro (Fase 5). Corre en cada push y en cada pull request.
 #
 #   semgrep  análisis estático de hardened/; falla con hallazgos ERROR
-#   pytest   143 pruebas contra PostgreSQL real; falla con cobertura < 80 %
+#   deps     pip-audit sobre las dependencias fijadas; falla con cualquier
+#            vulnerabilidad conocida (ISO 27002 8.8)
+#   secrets  gitleaks sobre TODO el historial de git; falla con cualquier
+#            secreto (excepciones revisadas en .gitleaks.toml)
+#   image    Trivy sobre la imagen de producción (HIGH/CRITICAL con
+#            corrección disponible) y sobre la configuración (Dockerfile)
+#   pytest   pruebas contra PostgreSQL real; falla con cobertura < 80 %
 #   e2e      levanta el stack completo (Nginx TLS + API + BD) y corre Newman,
 #            k6, Semgrep y el ZAP API scan con audits/run.sh; audits/check.py
 #            falla si alguna prueba de seguridad no pasa o hay alertas altas
 #
-# Las actions van fijadas por commit SHA (un tag se puede mover).
+# Las actions van fijadas por commit SHA (un tag se puede mover) y las
+# herramientas por versión exacta (las mismas que se usan en local).
 name: security
 
 on:
@@ -38,6 +45,60 @@ jobs:
               --config p/security-audit --config p/owasp-top-ten \
               --exclude tests --metrics=off --severity ERROR --error /src
 
+  deps:
+    name: Dependencias vulnerables (pip-audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: pip-audit sobre producción y desarrollo
+        run: |
+          docker run --rm -v "$PWD/hardened:/h:ro" python:3.12-slim sh -c '
+            pip install --quiet --root-user-action=ignore --disable-pip-version-check pip-audit==2.10.1 &&
+            pip-audit --strict -r /h/requirements.txt &&
+            pip-audit --strict -r /h/requirements-dev.txt'
+
+  secrets:
+    name: Secretos en el historial (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # todo el historial: un secreto borrado sigue expuesto
+
+      - name: gitleaks sobre todos los commits
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.30.1 \
+            git /repo --no-banner --redact --config /repo/.gitleaks.toml --exit-code 1
+
+  image:
+    name: Imagen y configuración (Trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Construir la imagen de producción
+        run: docker build --target runtime -t kotaro-api:ci hardened
+
+      - name: Vulnerabilidades de la imagen (HIGH/CRITICAL con corrección disponible)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.2 \
+            image --quiet --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+              --exit-code 1 kotaro-api:ci
+
+      - name: Configuración insegura (Dockerfile)
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" aquasec/trivy:0.76.2 \
+            config --quiet --severity HIGH,CRITICAL --exit-code 1 /repo
+
   pytest:
     name: pytest (cobertura >= 80 %)
     runs-on: ubuntu-latest
@@ -62,7 +123,7 @@ jobs:
     name: Stack completo + Newman, k6, Semgrep y ZAP
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [semgrep, pytest]
+    needs: [semgrep, deps, secrets, image, pytest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

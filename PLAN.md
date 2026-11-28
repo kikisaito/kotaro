@@ -505,7 +505,8 @@ Recuerda que los escáneres casi no detectan BOLA. Por eso Newman es la métrica
    - Corre `bash audits/run.sh after newman k6 semgrep zap`, la misma auditoría que la Fase 4.2.
    - `python3 audits/check.py after` falla si alguna prueba de Newman no pasa, si k6 no ve un 429 antes del 6º intento, si Semgrep da un ERROR o si ZAP da una alerta alta.
    - Publica las métricas en el resumen del job y sube `audits/after/` como artifact. Si algo falla, muestra los logs del stack.
-4. Las actions van fijadas por **commit SHA**, no por tag (un tag se puede mover; Semgrep se lo marca a VAmPI). Permisos mínimos: `contents: read`.
+4. **DevSecOps** (agregado después, tomado del proyecto hindama): `pip-audit` sobre las dependencias, gitleaks sobre todo el historial y Trivy sobre la imagen y el Dockerfile; además `pre-commit` con gitleaks antes de cada commit. Ver `docs/cumplimiento.md`, sección 6.
+5. Las actions van fijadas por **commit SHA**, no por tag (un tag se puede mover; Semgrep se lo marca a VAmPI). Permisos mínimos: `contents: read`.
 
 Antes de subirlo se validó con `actionlint` y se simularon todos sus pasos en una copia limpia del repo (sin `.env`, certificados ni el clon de VAmPI).
 

@@ -1,0 +1,23 @@
+# Revisiones antes de cada commit (DevSecOps; ISO 27002 8.25 y 8.28).
+# El CI hace lo mismo en cada push, pero aquí un secreto ni siquiera llega al
+# historial (borrarlo de git después es mucho más difícil).
+#
+#   pip install pre-commit && pre-commit install     # una vez
+#   pre-commit run --all-files                       # a mano, sobre todo el repo
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: check-merge-conflict
+      - id: check-yaml
+        exclude: ^docs/openapi-vampi\.yml$   # spec de terceros (VAmPI), se versiona tal cual
+      - id: check-toml
+      - id: detect-private-key
+
+  # Secretos en lo que se va a commitear, con las mismas excepciones que el CI.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks

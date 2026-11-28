@@ -26,7 +26,7 @@ La columna **Rescatable** marca lo que se puede tomar del trabajo de [hindama-ba
 | | Plan de respuesta a incidentes documentado y ensayado | ❌ | Hay eventos (`token_reuse`, `login_locked`, `rate_limited`…) pero no un procedimiento ni simulacros | — |
 | | Auditorías continuas | ✅ | CI en cada push: Semgrep, 173 pruebas, Newman, k6, ZAP; `audits/check.py` falla si algo empeora | — |
 | Capacitación y mejora | Concientización (phishing, buenas prácticas) | ➖ | Organizacional | — |
-| | Seguridad en el ciclo de vida (DevSecOps) | 🟡 | SAST (Semgrep), DAST (ZAP), pruebas de seguridad, CI con actions fijadas por SHA. Faltan: análisis de dependencias, escaneo de la imagen, detección de secretos, pre-commit | **CI de hindama**: `pip-audit`, Trivy, gitleaks, CodeQL, pre-commit |
+| | Seguridad en el ciclo de vida (DevSecOps) | ✅ | En cada push: SAST (Semgrep), SCA (`pip-audit`), secretos en todo el historial (gitleaks), imagen y Dockerfile (Trivy), DAST (ZAP) y pruebas de seguridad; actions fijadas por SHA y herramientas por versión. Antes de cada commit: `pre-commit` con gitleaks y `detect-private-key` | Tomado del CI de hindama |
 | | Simulacros periódicos | ❌ | La demo y las pruebas de resiliencia sirven de base para un simulacro | — |
 
 ## 2. OWASP
@@ -63,7 +63,7 @@ La columna **Rescatable** marca lo que se puede tomar del trabajo de [hindama-ba
 | 8.5 Autenticación segura | 🟡 | Bloqueo progresivo, mensajes uniformes, JWT corto; falta MFA |
 | 8.6 Gestión de capacidad | ✅ | Pruebas de estrés por módulo con límites medidos ([`pruebas-estres.md`](pruebas-estres.md)) |
 | 8.7 Protección contra malware | ➖ | Del host |
-| 8.8 Gestión de vulnerabilidades técnicas | 🟡 | SAST/DAST en CI; **faltan `pip-audit` y Trivy** (rescatable) |
+| 8.8 Gestión de vulnerabilidades técnicas | ✅ | `pip-audit` y Trivy (imagen y configuración) en el CI; parches del sistema base en cada build. Primera corrida: corregidos `pytest` (CVE-2025-71176) y `libzstd1` (CVE-2026-124851) |
 | 8.9 Gestión de la configuración | ✅ | Todo en código (compose, nginx.conf, 01_init.sql), imágenes por digest, `.env` generado |
 | 8.12 Prevención de fuga de datos | ✅ | Esquemas de salida con lista blanca, errores sin trazas, logs sin secretos (probado) |
 | 8.13 Respaldo de la información | ❌ | Rescatable: ADR-003 |
@@ -72,7 +72,7 @@ La columna **Rescatable** marca lo que se puede tomar del trabajo de [hindama-ba
 | 8.16 Monitoreo | 🟡 | Sondas de vida y disponibilidad (`/health`, `/health/ready`); falta un SIEM con alertas |
 | 8.20 – 8.22 Seguridad y segregación de redes | ✅ | Red interna sin salida, solo Nginx publica un puerto en 127.0.0.1 |
 | 8.24 Uso de criptografía | 🟡 | TLS, argon2id, HS256; falta cifrado de datos en reposo |
-| 8.25 – 8.28 Desarrollo seguro y codificación segura | ✅ | Plan por fases, revisión con herramientas, ORM parametrizado, validación estricta |
+| 8.25 – 8.28 Desarrollo seguro y codificación segura | ✅ | Plan por fases, revisión con herramientas, ORM parametrizado, validación estricta, `pre-commit` con detección de secretos |
 | 8.29 Pruebas de seguridad | ✅ | 173 pruebas (funcionales, seguridad, concurrencia, entradas maliciosas, fallos) + Newman + ZAP en CI |
 | 8.31 Separación de entornos | ✅ | BD de pruebas efímera separada; CI con secretos generados |
 | 8.32 Gestión de cambios | 🟡 | Git + CI; falta rama protegida con revisión obligatoria |
@@ -101,10 +101,22 @@ hindama es un proyecto más amplio (un escáner de APIs con frontend, Cognito y 
 
 | Prioridad | Acción | Controles |
 |---|---|---|
-| 1 | Jobs de `pip-audit`, Trivy y gitleaks en el CI | 8.8, 8.25, DevSecOps |
+| ~~1~~ | ~~Jobs de `pip-audit`, Trivy y gitleaks en el CI~~ **Hecho** (ver sección 6) | 8.8, 8.25, DevSecOps |
 | 2 | TOTP obligatorio para administradores | 8.2, 8.5, MFA |
 | 3 | Respaldo cifrado + restauración verificada | 8.13, 5.30, 3-2-1 |
 | 4 | Cifrado AES-GCM de `books.secret` | 8.24, cifrado en reposo |
 | 5 | Políticas (acceso, respaldo, parcheo) y plan de respuesta a incidentes con un simulacro | 5.1, 5.24–5.28 |
 | 6 | Retención de la bitácora, STRIDE y ADRs | 5.34, 5.7 |
 | 7 | Colector de logs con alertas (p. ej. Loki + Grafana o Wazuh) sobre `token_reuse`, `login_locked` y ráfagas de `rate_limited` | 8.16, SIEM |
+
+## 6. Implementado: DevSecOps (prioridad 1)
+
+| Control | Herramienta | Dónde | Primera corrida |
+|---|---|---|---|
+| Dependencias vulnerables (SCA) | `pip-audit` 2.10.1 | Job `deps` del CI | Producción limpia. Desarrollo: **`pytest` 8.4.2 con CVE-2025-71176** (directorios temporales predecibles), actualizado a 9.2.0; las 176 pruebas siguen pasando |
+| Vulnerabilidades de la imagen | Trivy 0.76.2 (HIGH/CRITICAL con corrección) | Job `image` del CI | **`libzstd1` con CVE-2026-124851 (HIGH)** en la base Debian. Corregido aplicando los parches de seguridad del sistema en cada build (`apt-get upgrade` en el Dockerfile): 0 hallazgos |
+| Configuración insegura | Trivy `config` | Job `image` del CI | `hardened/Dockerfile` limpio en todas las severidades |
+| Secretos en el historial | gitleaks v8.30.1 sobre los 12 commits | Job `secrets` del CI (`fetch-depth: 0`) | 13 coincidencias, **ninguna real**: marcadores de `.env.example`, contraseñas de la BD efímera de pytest, contraseñas sintéticas de las pruebas y el JWT público de ejemplo de VAmPI. Exceptuadas en [`.gitleaks.toml`](../.gitleaks.toml) con patrones exactos; un control confirmó que un token real de AWS o GitHub se sigue detectando incluso en la carpeta de pruebas |
+| Secretos antes del commit | `pre-commit` con gitleaks, `detect-private-key` y revisiones básicas | [`.pre-commit-config.yaml`](../.pre-commit-config.yaml) | Probado en un contenedor: pasa sobre el repo y **bloquea** un commit con una clave privada y un token de GitHub |
+
+Lección de esta ronda: el primer escaneo de gitleaks pareció dar "0 secretos" por cómo se leía el reporte (escrito a `/dev/stdout`). Al verificarlo con la salida detallada aparecieron las 13 coincidencias. Un "todo limpio" de una herramienta nueva se confirma con un caso que **deba** fallar.

@@ -69,7 +69,9 @@ Newman (colección de seguridad, la métrica principal), k6, Semgrep, ZAP y Nucl
 
 ## CI
 
-[`.github/workflows/security.yml`](.github/workflows/security.yml) corre en cada push: Semgrep (falla con hallazgos ERROR), pytest (falla con cobertura menor al 80 %) y un job que levanta el stack completo y corre Newman, k6, Semgrep y el ZAP API scan; [`audits/check.py`](audits/check.py) lo hace fallar si alguna prueba de seguridad no pasa o hay alertas altas. Los reportes quedan como artifact del workflow.
+[`.github/workflows/security.yml`](.github/workflows/security.yml) corre en cada push: Semgrep (falla con hallazgos ERROR), `pip-audit` (dependencias vulnerables), gitleaks (secretos en todo el historial), Trivy (imagen y Dockerfile), pytest (falla con cobertura menor al 80 %) y un job que levanta el stack completo y corre Newman, k6, Semgrep y el ZAP API scan; [`audits/check.py`](audits/check.py) lo hace fallar si alguna prueba de seguridad no pasa o hay alertas altas. Los reportes quedan como artifact del workflow.
+
+Antes de cada commit, `pre-commit` busca secretos y claves privadas (`pip install pre-commit && pre-commit install`, una vez).
 
 ## Documentación
 

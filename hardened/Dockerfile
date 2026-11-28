@@ -14,6 +14,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /srv
 
+# Parches de seguridad del sistema base en cada build (ISO 27002 8.8). La
+# imagen oficial puede ir días por detrás; Trivy en el CI lo vigila.
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
+
 # Usuario sin privilegios: la API nunca corre como root.
 RUN groupadd --system --gid 10001 kotaro \
  && useradd --system --uid 10001 --gid kotaro --no-create-home --shell /usr/sbin/nologin kotaro
