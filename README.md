@@ -29,6 +29,8 @@ docker compose up -d --build --wait && docker compose run --rm seed
 
 La API queda en `https://localhost:8443` (certificado autofirmado: usa `curl -k`).
 
+El usuario `admin` tiene **MFA obligatorio** (TOTP): agrega `SEED_ADMIN_TOTP_SECRET` del `.env` a tu app de autenticación, o genera el código con `python scripts/totp.py --env SEED_ADMIN_TOTP_SECRET`, y envíalo como `"totp"` en el login. Cualquier usuario puede activarlo con `POST /mfa/setup` y `POST /mfa/activate`.
+
 ```bash
 curl -k https://localhost:8443/health
 ```

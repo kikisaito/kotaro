@@ -21,7 +21,10 @@ from ..schemas import LoginIn, RefreshIn, RegisterIn
 from ..security.events import client_ip, log_event, record_event, user_agent
 from ..security.passwords import DUMMY_HASH, hash_password, verify_password
 from ..security.ratelimit import limiter, login_ip_key, login_limit, login_username_key
+from ..security.mfa import consume_code
 from ..security.tokens import (
+    AMR_OTP,
+    AMR_PASSWORD,
     REFRESH,
     TokenError,
     decode,
@@ -34,6 +37,8 @@ from ..validation import parse_json
 bp = Blueprint("auth", __name__)
 
 INVALID_CREDENTIALS = "Credenciales inválidas"
+MFA_REQUIRED = "Se requiere el código del segundo factor (totp)"
+MFA_INVALID = "Código del segundo factor inválido"
 
 
 @bp.post("/users/v1/register")
@@ -122,16 +127,33 @@ def login():
             log_event("login_locked", user.id, locked_until=locked_until.isoformat())
         raise ApiError(401, INVALID_CREDENTIALS)
 
+    # Segundo factor (MFA). La contraseña ya es correcta; si la cuenta tiene
+    # TOTP activo, falta el código. Pedirlo revela que la contraseña acertó:
+    # es inherente a cualquier login en dos pasos, y el código sigue
+    # haciendo falta.
+    amr = [AMR_PASSWORD]
+    if user.mfa_enabled:
+        if data.totp is None:
+            raise ApiError(401, MFA_REQUIRED, extra={"mfa_required": True})
+        if not consume_code(session, user, data.totp):
+            # Un código incorrecto o repetido cuenta como login fallido: el
+            # bloqueo progresivo impide adivinar los 10^6 códigos posibles.
+            record_event(session, "mfa_failed", user.id, reason="bad_or_reused_code")
+            session.scalar(select(func.kotaro.register_login_failure(user.id, inet(client_ip()))))
+            session.commit()
+            raise ApiError(401, MFA_INVALID, extra={"mfa_required": True})
+        amr = [AMR_PASSWORD, AMR_OTP]
+
     session.execute(select(func.kotaro.register_login_success(user.id, inet(client_ip()))))
 
     # Cada login abre una familia nueva de refresh tokens.
-    refresh = issue_refresh(user.id)
+    refresh = issue_refresh(user.id, amr=amr)
     _store_refresh(session, user.id, refresh)
     session.commit()
-    log_event("login_success", user.id)
+    log_event("login_success", user.id, amr=amr)
 
     return jsonify(
-        auth_token=issue_access(user.id, user.role),  # mismo nombre que VAmPI
+        auth_token=issue_access(user.id, user.role, amr),  # mismo nombre que VAmPI
         refresh_token=refresh.token,
         token_type="Bearer",
         message="Successfully logged in.",
@@ -151,7 +173,8 @@ def refresh():
         session.commit()
         raise ApiError(401) from None
 
-    new = issue_refresh(claims["sub"], claims["fam"])
+    # Se conserva cómo se autenticó la sesión original (amr).
+    new = issue_refresh(claims["sub"], claims["fam"], amr=claims["amr"])
 
     # Toda la lógica de rotación vive en la BD, en una sola transacción con
     # SELECT ... FOR UPDATE: dos peticiones simultáneas con el mismo token
@@ -186,7 +209,7 @@ def refresh():
         raise ApiError(401)
 
     return jsonify(
-        auth_token=issue_access(user.id, user.role),
+        auth_token=issue_access(user.id, user.role, claims["amr"]),
         refresh_token=new.token,
         token_type="Bearer",
         status="success",

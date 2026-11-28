@@ -9,6 +9,8 @@ también RLS, triggers, funciones y permisos por columna.
 - Cada prueba usa usuarios con nombres únicos: no hace falta limpiar la BD
   entre pruebas (y la bitácora, de solo inserción, no se podría limpiar).
 - El almacenamiento del rate limiter se reinicia antes de cada prueba.
+- Antes de nada se aplican las migraciones de Alembic (como kotaro_owner):
+  las pruebas cubren el esquema migrado, no solo el de 01_init.sql.
 """
 
 from __future__ import annotations
@@ -26,8 +28,29 @@ from sqlalchemy import URL, create_engine, text
 
 from app import create_app
 from app.config import Config
+from app.security import totp
+from app.security.crypto import encrypt
+from app.security.mfa import PURPOSE_ACTIVE
 from app.security.ratelimit import limiter
 from app.security.tokens import ALGORITHM, AUDIENCE, ISSUER
+
+
+def _migrate() -> None:
+    """alembic upgrade head como kotaro_owner, una vez por sesión de pytest."""
+    from alembic import command
+    from alembic.config import Config as AlembicConfig
+
+    saved = {k: os.environ.get(k) for k in ("DB_USER", "DB_PASSWORD")}
+    os.environ["DB_USER"] = "kotaro_owner"
+    os.environ["DB_PASSWORD"] = os.environ["OWNER_DB_PASSWORD"]
+    try:
+        command.upgrade(AlembicConfig(os.path.join(os.path.dirname(__file__), "..", "alembic.ini")), "head")
+    finally:
+        for k, v in saved.items():
+            os.environ[k] = v
+
+
+_migrate()
 
 # Hash rápido para los datos de prueba (la app verifica cualquier argon2id).
 _fast_hasher = PasswordHasher(time_cost=1, memory_cost=8192, parallelism=1)
@@ -41,6 +64,11 @@ class UserInfo:
     password: str
     email: str
     role: str
+    totp_secret: str | None = None  # base32, si la cuenta tiene MFA
+
+
+def totp_now(user: UserInfo) -> str:
+    return totp.code_at(user.totp_secret, totp.current_step())
 
 
 @pytest.fixture(scope="session")
@@ -68,7 +96,9 @@ def owner_engine(config):
             database=config.db_name,
         )
     )
+    Api.owner_engine = engine
     yield engine
+    Api.owner_engine = None
     engine.dispose()
 
 
@@ -97,6 +127,11 @@ def new_ip() -> str:
 
 class Api:
     """Cliente de prueba con una IP propia y helpers de JSON y auth."""
+
+    # Lo fija la fixture owner_engine: permite "olvidar" el último código TOTP
+    # usado, para que las pruebas puedan iniciar sesión varias veces en los
+    # mismos 30 s (la protección anti-repetición se prueba aparte).
+    owner_engine = None
 
     def __init__(self, client, ip: str | None = None):
         self.client = client
@@ -127,12 +162,17 @@ class Api:
     def delete(self, path, **kw):
         return self.request("DELETE", path, **kw)
 
-    def login(self, user: UserInfo, password: str | None = None, **kw):
-        return self.post(
-            "/users/v1/login",
-            {"username": user.username, "password": password or user.password},
-            **kw,
-        )
+    def login(self, user: UserInfo, password: str | None = None, totp_code: str | None = None, **kw):
+        body = {"username": user.username, "password": password or user.password}
+        if totp_code is not None:
+            body["totp"] = totp_code
+        elif user.totp_secret:
+            if Api.owner_engine is not None:
+                with Api.owner_engine.begin() as conn:
+                    conn.execute(text("UPDATE kotaro.users SET totp_last_step = 0 WHERE id = :i"),
+                                 {"i": user.id})
+            body["totp"] = totp_now(user)
+        return self.post("/users/v1/login", body, **kw)
 
     def tokens(self, user: UserInfo) -> dict:
         r = self.login(user)
@@ -149,22 +189,33 @@ def api(client):
 
 
 @pytest.fixture
-def make_user(owner_engine):
-    """Crea un usuario como kotaro_owner (el único que puede fijar el rol)."""
+def make_user(owner_engine, config):
+    """Crea un usuario como kotaro_owner (el único que puede fijar el rol).
 
-    def _make(role: str = "user", password: str | None = None) -> UserInfo:
+    Un admin siempre se crea con MFA (la BD no admite un admin sin él).
+    mfa=True activa el MFA también a un usuario normal.
+    """
+
+    def _make(role: str = "user", password: str | None = None, mfa: bool | None = None) -> UserInfo:
         username = f"u{uuid.uuid4().hex[:12]}"
         password = password or f"Pw-{uuid.uuid4().hex}"
         email = f"{username}@example.com"
+        user_id = uuid.uuid4()
+        with_mfa = role == "admin" if mfa is None else mfa
+        secret = totp.new_secret() if with_mfa else None
+        blob = (encrypt(secret, purpose=PURPOSE_ACTIVE, row_id=user_id,
+                        key=config.data_encryption_keys[1]) if secret else None)
         with owner_engine.begin() as conn:
-            user_id = conn.execute(
+            conn.execute(
                 text(
-                    "INSERT INTO kotaro.users (username, email, password_hash, role) "
-                    "VALUES (:u, :e, :h, CAST(:r AS kotaro.user_role)) RETURNING id"
+                    "INSERT INTO kotaro.users (id, username, email, password_hash, role, "
+                    "totp_secret, mfa_enabled_at) VALUES (:i, :u, :e, :h, CAST(:r AS kotaro.user_role), "
+                    ":t, CASE WHEN CAST(:t AS bytea) IS NULL THEN NULL ELSE now() END)"
                 ),
-                {"u": username, "e": email, "h": _fast_hasher.hash(password), "r": role},
-            ).scalar_one()
-        return UserInfo(user_id, username, password, email, role)
+                {"i": user_id, "u": username, "e": email, "h": _fast_hasher.hash(password),
+                 "r": role, "t": blob},
+            )
+        return UserInfo(user_id, username, password, email, role, secret)
 
     return _make
 
@@ -199,7 +250,7 @@ def db_scalar(owner_engine):
 def forge_token(config):
     """Firma tokens a mano para probar casos que la API nunca emitiría."""
 
-    def _forge(sub, *, key=None, alg=ALGORITHM, type_="access", age=0, ttl=900, **extra):
+    def _forge(sub, *, key=None, alg=ALGORITHM, type_="access", age=0, ttl=900, amr=("pwd",), **extra):
         now = datetime.now(timezone.utc) - timedelta(seconds=age)
         claims = {
             "iss": ISSUER,
@@ -208,6 +259,7 @@ def forge_token(config):
             "type": type_,
             "jti": str(uuid.uuid4()),
             "role": "user",
+            "amr": list(amr),
             "iat": now,
             "nbf": now,
             "exp": now + timedelta(seconds=ttl),

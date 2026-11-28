@@ -17,7 +17,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, FetchedValue, ForeignKey, Integer, String, Text, text
+from sqlalchemy import BigInteger, FetchedValue, ForeignKey, Integer, LargeBinary, String, Text, text
 from sqlalchemy.dialects.postgresql import CITEXT, ENUM, INET, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import CHAR, TIMESTAMP
@@ -38,6 +38,9 @@ SecurityEventType = ENUM(
     "password_changed",
     "role_changed",
     "user_deleted",
+    "mfa_enabled",
+    "mfa_disabled",
+    "mfa_failed",
     name="security_event_type",
     schema=SCHEMA,
     create_type=False,
@@ -71,10 +74,19 @@ class User(Base):
     )
     locked_until: Mapped[datetime | None] = mapped_column(TZ)
     password_changed_at: Mapped[datetime] = mapped_column(TZ, nullable=False, server_default=NOW)
+    # MFA (migración 0002). Los secretos TOTP van cifrados con AES-256-GCM.
+    totp_secret: Mapped[bytes | None] = mapped_column(LargeBinary)
+    totp_pending: Mapped[bytes | None] = mapped_column(LargeBinary)
+    mfa_enabled_at: Mapped[datetime | None] = mapped_column(TZ)
+    totp_last_step: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(TZ, nullable=False, server_default=NOW)
     updated_at: Mapped[datetime] = mapped_column(TZ, nullable=False, server_default=NOW)
 
-    def __repr__(self) -> str:  # nunca incluye el hash
+    @property
+    def mfa_enabled(self) -> bool:
+        return self.mfa_enabled_at is not None
+
+    def __repr__(self) -> str:  # nunca incluye el hash ni el secreto TOTP
         return f"<User {self.username!r} role={self.role!r}>"
 
 

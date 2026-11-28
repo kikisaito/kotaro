@@ -6,6 +6,8 @@ debe llegar a atender peticiones.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import os
 from dataclasses import dataclass
 
@@ -36,6 +38,18 @@ def _int(name: str, default: int, minimum: int, maximum: int) -> int:
     return value
 
 
+def _encryption_key(name: str) -> bytes:
+    """32 bytes aleatorios en base64 URL-safe (scripts/gen-env.py la genera)."""
+    raw = _required(name)
+    try:
+        key = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4))
+    except (ValueError, binascii.Error):
+        raise ConfigError(f"{name} no es base64 válido") from None
+    if len(key) != 32:
+        raise ConfigError(f"{name} debe decodificar a 32 bytes (AES-256)")
+    return key
+
+
 @dataclass(frozen=True)
 class Config:
     db_host: str
@@ -49,6 +63,10 @@ class Config:
     jwt_refresh_days: int
 
     cors_origins: tuple[str, ...]
+
+    # Llaves de cifrado de datos en reposo, por versión (security/crypto.py).
+    # Fuera de la BD: un respaldo robado de la BD no basta para descifrar.
+    data_encryption_keys: dict[int, bytes]
 
     # Rate limiting (paso 2.12). Sintaxis de la librería limits.
     login_rate_limit: str = "5 per minute"     # por IP y, aparte, por username
@@ -80,6 +98,7 @@ class Config:
                 raise ConfigError(f"{name} no es un límite válido: {value!r}") from exc
 
         return cls(
+            data_encryption_keys={1: _encryption_key("DATA_ENCRYPTION_KEY")},
             login_rate_limit=login_limit,
             global_rate_limit=global_limit,
             db_host=_required("DB_HOST"),

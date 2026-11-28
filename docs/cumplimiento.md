@@ -16,7 +16,7 @@ La columna **Rescatable** marca lo que se puede tomar del trabajo de [hindama-ba
 | Riesgos y gobernanza | Análisis de vulnerabilidades | ✅ | Fase 4 (Newman, ZAP, Nuclei, Semgrep, k6), [`hallazgos.md`](hallazgos.md); repetido en cada push por el CI | Modelo STRIDE (`amenazas.md`) |
 | | Políticas claras (acceso, respaldo, parcheo) | ❌ | No hay políticas escritas. Falta un documento corto por política con responsable y frecuencia | Formato ADR para decisiones |
 | | Segregación de funciones | 🟡 | En el sistema: roles de BD `kotaro_owner` / `kotaro_app` / `kotaro_auditor`, usuario vs. admin, la API no puede leer la bitácora. En el proceso: un solo desarrollador, sin revisión obligatoria de PR | Rama protegida + revisión de PR |
-| Acceso y datos | Autenticación multifactor (MFA) | ❌ | Solo contraseña + bloqueo progresivo | **ADR-018**: TOTP obligatorio para admin, exigido por la API |
+| Acceso y datos | Autenticación multifactor (MFA) | ✅ | TOTP (RFC 6238) opcional para usuarios y **obligatorio para administradores**, exigido por la API (sesión con `amr` = `otp`) y por la BD (trigger); ver sección 7 | Basado en la ADR-018 de hindama |
 | | Identidades con mínimo privilegio | ✅ | Permisos de BD columna por columna, RLS, rol leído de la BD en cada petición, contenedores sin root ni capacidades | — |
 | | Cifrado en tránsito | 🟡 | TLS 1.2/1.3 cliente → Nginx. Dentro de la red Docker (Nginx → API → BD) va en claro, aislado en una red interna | `rds.force_ssl` / TLS a la BD |
 | | Cifrado en reposo | ❌ | Los `secret` de los libros y el volumen de PostgreSQL están en claro (las contraseñas sí, con argon2id) | **ADR-007**: AES-256-GCM con AAD y versión de llave |
@@ -58,9 +58,9 @@ La columna **Rescatable** marca lo que se puede tomar del trabajo de [hindama-ba
 
 | Control | Estado | Evidencia / acción |
 |---|---|---|
-| 8.2 Derechos de acceso privilegiado | 🟡 | `@require_admin` con rol de la BD, último admin protegido; **falta MFA para admin** |
+| 8.2 Derechos de acceso privilegiado | ✅ | `@require_admin` exige rol de la BD, MFA activo y sesión iniciada con el segundo factor; la BD impide un admin sin MFA; último admin protegido |
 | 8.3 Restricción de acceso a la información | ✅ | RLS + filtro por dueño; 404 uniforme |
-| 8.5 Autenticación segura | 🟡 | Bloqueo progresivo, mensajes uniformes, JWT corto; falta MFA |
+| 8.5 Autenticación segura | ✅ | MFA (TOTP) con anti-repetición atómica y bloqueo ante códigos incorrectos, bloqueo progresivo, mensajes uniformes, JWT corto |
 | 8.6 Gestión de capacidad | ✅ | Pruebas de estrés por módulo con límites medidos ([`pruebas-estres.md`](pruebas-estres.md)) |
 | 8.7 Protección contra malware | ➖ | Del host |
 | 8.8 Gestión de vulnerabilidades técnicas | ✅ | `pip-audit` y Trivy (imagen y configuración) en el CI; parches del sistema base en cada build. Primera corrida: corregidos `pytest` (CVE-2025-71176) y `libzstd1` (CVE-2026-124851) |
@@ -71,7 +71,7 @@ La columna **Rescatable** marca lo que se puede tomar del trabajo de [hindama-ba
 | 8.15 Registro (logging) | ✅ | Logs JSON, bitácora de solo inserción, `request_id` de extremo a extremo |
 | 8.16 Monitoreo | 🟡 | Sondas de vida y disponibilidad (`/health`, `/health/ready`); falta un SIEM con alertas |
 | 8.20 – 8.22 Seguridad y segregación de redes | ✅ | Red interna sin salida, solo Nginx publica un puerto en 127.0.0.1 |
-| 8.24 Uso de criptografía | 🟡 | TLS, argon2id, HS256; falta cifrado de datos en reposo |
+| 8.24 Uso de criptografía | 🟡 | TLS, argon2id, HS256 y AES-256-GCM para los secretos TOTP (con AAD y versión de llave); falta cifrar `books.secret` |
 | 8.25 – 8.28 Desarrollo seguro y codificación segura | ✅ | Plan por fases, revisión con herramientas, ORM parametrizado, validación estricta, `pre-commit` con detección de secretos |
 | 8.29 Pruebas de seguridad | ✅ | 173 pruebas (funcionales, seguridad, concurrencia, entradas maliciosas, fallos) + Newman + ZAP en CI |
 | 8.31 Separación de entornos | ✅ | BD de pruebas efímera separada; CI con secretos generados |
@@ -102,7 +102,7 @@ hindama es un proyecto más amplio (un escáner de APIs con frontend, Cognito y 
 | Prioridad | Acción | Controles |
 |---|---|---|
 | ~~1~~ | ~~Jobs de `pip-audit`, Trivy y gitleaks en el CI~~ **Hecho** (ver sección 6) | 8.8, 8.25, DevSecOps |
-| 2 | TOTP obligatorio para administradores | 8.2, 8.5, MFA |
+| ~~2~~ | ~~TOTP obligatorio para administradores~~ **Hecho** (ver sección 7) | 8.2, 8.5, MFA |
 | 3 | Respaldo cifrado + restauración verificada | 8.13, 5.30, 3-2-1 |
 | 4 | Cifrado AES-GCM de `books.secret` | 8.24, cifrado en reposo |
 | 5 | Políticas (acceso, respaldo, parcheo) y plan de respuesta a incidentes con un simulacro | 5.1, 5.24–5.28 |
@@ -120,3 +120,24 @@ hindama es un proyecto más amplio (un escáner de APIs con frontend, Cognito y 
 | Secretos antes del commit | `pre-commit` con gitleaks, `detect-private-key` y revisiones básicas | [`.pre-commit-config.yaml`](../.pre-commit-config.yaml) | Probado en un contenedor: pasa sobre el repo y **bloquea** un commit con una clave privada y un token de GitHub |
 
 Lección de esta ronda: el primer escaneo de gitleaks pareció dar "0 secretos" por cómo se leía el reporte (escrito a `/dev/stdout`). Al verificarlo con la salida detallada aparecieron las 13 coincidencias. Un "todo limpio" de una herramienta nueva se confirma con un caso que **deba** fallar.
+
+## 7. Implementado: MFA con TOTP (prioridad 2)
+
+Basado en la ADR-018 de hindama, adaptado a una API sin Cognito y con una mejora: hindama solo puede saber si el administrador **tiene** el TOTP activo (los tokens de Cognito no traen `amr`); aquí la API sabe si **esta sesión** se inició con el segundo factor.
+
+| Pieza | Cómo |
+|---|---|
+| Algoritmo | TOTP RFC 6238 (HMAC-SHA1, 6 dígitos, 30 s, ±1 paso), con la biblioteca estándar; validado con los vectores del RFC ([`totp.py`](../hardened/app/security/totp.py)) |
+| Alta | `POST /mfa/setup` (secreto + URI `otpauth://` para el QR, guardado como pendiente) → `POST /mfa/activate {"code"}`. Al activarlo se cierran todas las sesiones previas (no usaron el segundo factor) |
+| Login | Con MFA activo, el login exige `"totp"`; sin él responde 401 `mfa_required`. El token lleva `amr: ["pwd","otp"]` (RFC 8176) y el refresh lo conserva |
+| Administradores | `@require_admin` y la lectura de datos ajenos exigen rol admin **y** MFA activo **y** sesión con `otp`. Un token de admin sin `otp` (p. ej. robado de un login solo con contraseña) recibe 403 |
+| Base de datos | Migración `0002`: trigger que impide crear, promover o quitarle el MFA a un admin (ni `kotaro_owner` puede), `CHECK` de coherencia secreto ⇔ activo, permisos de `kotaro_app` solo sobre las columnas de MFA |
+| Fuerza bruta | Un código incorrecto cuenta como login fallido: el 6º intento recibe 429 (no se pueden probar los 10⁶ códigos) |
+| Repetición | Se guarda el último paso de tiempo aceptado con un `UPDATE` condicional atómico: un código no sirve dos veces, ni siquiera en peticiones simultáneas (probado con 6 en paralelo: 1 éxito) |
+| Secreto en reposo | AES-256-GCM ([`crypto.py`](../hardened/app/security/crypto.py), ADR-007 de hindama): nonce aleatorio, AAD = propósito + id de la fila + versión de la llave, llave fuera de la BD (`DATA_ENCRYPTION_KEY`). Un secreto copiado a otra fila o a otro campo no se descifra |
+| Baja | `POST /mfa/disable {"code","current_password"}`; un admin no puede desactivarlo |
+| Pruebas | 55 en [`test_mfa.py`](../hardened/tests/test_mfa.py): vectores del RFC, cifrado y alteraciones, alta, login, repetición (secuencial y en paralelo), bloqueo, baja, administradores y reglas de la BD |
+
+Dependencia nueva: `cryptography`. El job de `pip-audit` encontró vulnerabilidades en tres versiones seguidas (46.0.7, 48.0.1 y 49.0.0) antes de llegar a la 50.0.2, que es la que se usa.
+
+Riesgo aceptado (igual que en hindama): la primera activación ocurre con una sesión que solo usó contraseña. Para un administrador no aplica: la BD exige que ya tenga el MFA activo antes de serlo (el seed lo crea así).

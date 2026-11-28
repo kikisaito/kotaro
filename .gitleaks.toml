@@ -16,6 +16,8 @@ regexes = [
   # Contraseñas de la BD efímera de pytest (servicio db-test, red interna,
   # se borra al terminar). Documentadas así a propósito en docker-compose.yml.
   '''solo-pruebas-[a-z0-9-]+''',
+  # Llave AES de la BD efímera de pytest: es "solo-pruebas-llave-de-32-bytes!!" en base64.
+  '''c29sby1wcnVlYmFzLWxsYXZlLWRlLTMyLWJ5dGVzISE''',
   # JWT de ejemplo de la especificación pública de VAmPI (usuario John.Doe,
   # vencido el 2022-12-04). Aparece en la spec y en la salida de Nuclei.
   '''eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9\.eyJleHAiOjE2NzAxNjA2MTcsImlhdCI6MTY3MDE2MDU1Nywic3ViIjoiSm9obi5Eb2UifQ\.n17N4AxTbL4_z65-NR46meoytauPDjImUxrLiUMSTQw''',

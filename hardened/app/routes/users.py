@@ -21,7 +21,7 @@ from ..db import get_session, inet
 from ..errors import ApiError
 from ..models import User
 from ..schemas import EmailIn, PageParams, PasswordChangeIn, UserOut
-from ..security.decorators import require_admin, require_auth
+from ..security.decorators import is_admin_session, require_admin, require_auth
 from ..security.events import log_event, record_event
 from ..security.passwords import hash_password, verify_password
 from ..validation import parse_json, parse_query
@@ -94,7 +94,8 @@ def list_users():
 def get_user(username: str):
     _valid_username(username)
     current = g.current_user
-    if not (_is_self(username) or current.role == "admin"):
+    # Ver los datos de otro usuario es una función de admin: exige sesión con MFA.
+    if not (_is_self(username) or is_admin_session(current)):
         # 403 sin consultar la BD: la respuesta no depende de si existe.
         raise _deny("read_other_user", username)
 

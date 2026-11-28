@@ -74,6 +74,7 @@ services:
       DB_USER: kotaro_app
       DB_PASSWORD: ${APP_DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?falta JWT_SECRET en .env}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?falta DATA_ENCRYPTION_KEY en .env}
       JWT_ACCESS_MINUTES: ${JWT_ACCESS_MINUTES:-15}
       JWT_REFRESH_DAYS: ${JWT_REFRESH_DAYS:-7}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
@@ -125,6 +126,8 @@ services:
       SEED_ALICE_PASSWORD: ${SEED_ALICE_PASSWORD:?falta SEED_ALICE_PASSWORD en .env}
       SEED_BOB_PASSWORD: ${SEED_BOB_PASSWORD:?falta SEED_BOB_PASSWORD en .env}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?falta SEED_ADMIN_PASSWORD en .env}
+      SEED_ADMIN_TOTP_SECRET: ${SEED_ADMIN_TOTP_SECRET:?falta SEED_ADMIN_TOTP_SECRET en .env}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?falta DATA_ENCRYPTION_KEY en .env}
     depends_on:
       db:
         condition: service_healthy
@@ -170,6 +173,7 @@ services:
       DB_PASSWORD: solo-pruebas-app-00000
       OWNER_DB_PASSWORD: solo-pruebas-owner-0000
       JWT_SECRET: solo-pruebas-jwt-secret-de-al-menos-32-caracteres
+      DATA_ENCRYPTION_KEY: c29sby1wcnVlYmFzLWxsYXZlLWRlLTMyLWJ5dGVzISE
       CORS_ORIGINS: https://localhost:8443
     depends_on:
       db-test:

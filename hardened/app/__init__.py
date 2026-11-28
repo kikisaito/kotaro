@@ -40,11 +40,12 @@ def create_app(config: Config | None = None) -> Flask:
     init_security_headers(app, config.cors_origins)
     limiter.init_app(app)
 
-    from .routes import auth, books, users
+    from .routes import auth, books, mfa, users
 
     app.register_blueprint(auth.bp)
     app.register_blueprint(users.bp)
     app.register_blueprint(books.bp)
+    app.register_blueprint(mfa.bp)
 
     @app.get("/health")
     @limiter.exempt

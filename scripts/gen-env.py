@@ -10,6 +10,7 @@ y deja igual el resto (nombres, puertos, CORS...). Nunca imprime los valores.
 
 from __future__ import annotations
 
+import base64
 import re
 import secrets
 import sys
@@ -35,7 +36,14 @@ def main() -> int:
         m = re.match(r"^([A-Z_][A-Z0-9_]*)=(\S*)(.*)$", line)
         if m and PLACEHOLDER.match(m.group(2)):
             name = m.group(1)
-            line = f"{name}={secrets.token_urlsafe(LENGTHS.get(name, DEFAULT_BYTES))}"
+            if name.endswith("_TOTP_SECRET"):
+                # Los secretos TOTP van en base32 (lo que leen las apps de autenticación).
+                value = base64.b32encode(secrets.token_bytes(20)).decode()
+            else:
+                # token_urlsafe(32) = 32 bytes en base64 URL-safe: sirve también
+                # como llave AES-256 (DATA_ENCRYPTION_KEY).
+                value = secrets.token_urlsafe(LENGTHS.get(name, DEFAULT_BYTES))
+            line = f"{name}={value}"
             generated.append(name)
         out.append(line)
 

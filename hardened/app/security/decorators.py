@@ -21,7 +21,7 @@ from ..db import get_session
 from ..errors import ApiError
 from ..models import User
 from .events import record_event
-from .tokens import ACCESS, TokenError, decode
+from .tokens import ACCESS, AMR_OTP, TokenError, decode
 
 
 def _bearer_token() -> str | None:
@@ -48,6 +48,7 @@ def load_current_user() -> User:
         claims = decode(token, ACCESS)
     except TokenError as exc:
         raise _reject(str(exc)) from None
+    g.token_claims = claims
 
     user = get_session().get(User, claims["sub"])
     if user is None:
@@ -58,6 +59,12 @@ def load_current_user() -> User:
         raise _reject("issued_before_password_change", user.id)
 
     return user
+
+
+def is_admin_session(user: User) -> bool:
+    """Admin con MFA activo y sesión iniciada con el segundo factor."""
+    return (user.role == "admin" and user.mfa_enabled
+            and AMR_OTP in g.get("token_claims", {}).get("amr", []))
 
 
 def require_auth(view):
@@ -79,6 +86,15 @@ def require_admin(view):
             record_event(session, "access_denied", user.id, reason="admin_required")
             session.commit()
             raise ApiError(403)
+        # Un admin debe tener el MFA activo (lo exige también la BD) y haber
+        # iniciado ESTA sesión con el segundo factor (amr incluye "otp").
+        # Una contraseña robada de admin no basta. ISO 27002 8.2 y 8.5.
+        if not is_admin_session(user):
+            session = get_session()
+            record_event(session, "access_denied", user.id, reason="admin_mfa_required")
+            session.commit()
+            raise ApiError(403, "Los administradores deben iniciar sesión con el segundo factor (MFA)",
+                           extra={"mfa_required": True})
         return view(*args, **kwargs)
 
     return wrapper

@@ -64,7 +64,8 @@ class TestLogin:
         r = api.get("/me", token=api.token(user))
         assert r.status_code == 200
         assert r.get_json() == {
-            "data": {"username": user.username, "email": user.email, "role": "user", "admin": False},
+            "data": {"username": user.username, "email": user.email, "role": "user", "admin": False,
+                     "mfa_enabled": False},
             "status": "success",
         }
 

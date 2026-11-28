@@ -51,12 +51,26 @@ class RegisterIn(StrictIn):
         return value
 
 
+TotpCode = Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$", strict=True)]
+
+
 class LoginIn(StrictIn):
     # Sin el patrón del username: un formato inválido es simplemente un
     # login fallido (401), no una pista de qué usernames son válidos.
     # Los máximos evitan que un password enorme haga trabajar a argon2.
     username: Annotated[str, StringConstraints(min_length=1, max_length=64, strict=True)]
     password: Annotated[str, StringConstraints(min_length=1, max_length=128, strict=True)]
+    # Código TOTP: obligatorio solo si la cuenta tiene el MFA activo.
+    totp: TotpCode | None = None
+
+
+class MfaCodeIn(StrictIn):
+    code: TotpCode
+
+
+class MfaDisableIn(StrictIn):
+    code: TotpCode
+    current_password: Annotated[str, StringConstraints(min_length=1, max_length=128, strict=True)]
 
 
 class RefreshIn(StrictIn):
@@ -99,9 +113,11 @@ class UserOut(BaseModel):
     email: str
     role: str
     admin: bool  # mismo campo que VAmPI
+    mfa_enabled: bool
 
     @classmethod
     def of(cls, user) -> "UserOut":
         return cls(
-            username=user.username, email=user.email, role=user.role, admin=user.role == "admin"
+            username=user.username, email=user.email, role=user.role,
+            admin=user.role == "admin", mfa_enabled=user.mfa_enabled,
         )

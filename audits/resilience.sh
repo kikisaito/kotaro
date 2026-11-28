@@ -29,8 +29,10 @@ req() { # método ruta [token] -> "código tiempo_s cuerpo_corto"
 wait_healthy() { docker compose up -d --wait "$1" >/dev/null 2>&1; }
 row() { printf '| %s | %s | %s | %s |\n' "$1" "$2" "$3" "$4" >> "$OUT"; }
 
+# El admin tiene MFA obligatorio: el código TOTP sale de su secreto del .env.
+TOTP=$(python scripts/totp.py "$SEED_ADMIN_TOTP_SECRET")
 TOKEN=$(curl -sk -H 'Content-Type: application/json' \
-  -d "{\"username\":\"admin\",\"password\":\"$SEED_ADMIN_PASSWORD\"}" "$B/users/v1/login" \
+  -d "{\"username\":\"admin\",\"password\":\"$SEED_ADMIN_PASSWORD\",\"totp\":\"$TOTP\"}" "$B/users/v1/login" \
   | python -c "import sys,json;print(json.load(sys.stdin).get('auth_token',''))")
 [ -n "$TOKEN" ] || { echo "No se pudo iniciar sesión como admin (¿corriste el seed?)"; exit 1; }
 

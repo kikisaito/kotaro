@@ -4,6 +4,9 @@
   con "alg": "none" o firmado con otro algoritmo se rechaza.
 - Se exigen exp, iat, sub, jti, iss, aud y type. El type evita usar un
   refresh token como access token y viceversa.
+- amr (RFC 8176) dice cómo se autenticó la sesión: ["pwd"] o ["pwd", "otp"].
+  Las funciones de administrador exigen "otp". Se conserva al rotar el
+  refresh token: una sesión no "gana" el segundo factor al refrescarse.
 - Del refresh token solo se guarda su hash SHA-256 en la BD.
 """
 
@@ -24,6 +27,9 @@ LEEWAY_SECONDS = 10
 
 ACCESS = "access"
 REFRESH = "refresh"
+AMR_PASSWORD = "pwd"
+AMR_OTP = "otp"
+_VALID_AMR = {AMR_PASSWORD, AMR_OTP}
 
 
 class TokenError(Exception):
@@ -56,7 +62,7 @@ def _encode(claims: dict) -> str:
     return jwt.encode(claims, _config().jwt_secret, algorithm=ALGORITHM)
 
 
-def issue_access(user_id: uuid.UUID, role: str) -> str:
+def issue_access(user_id: uuid.UUID, role: str, amr: list[str] | None = None) -> str:
     now = _now()
     return _encode(
         {
@@ -65,6 +71,7 @@ def issue_access(user_id: uuid.UUID, role: str) -> str:
             "sub": str(user_id),
             # Informativo: la autorización usa el rol leído de la BD (paso 2.7).
             "role": role,
+            "amr": amr or [AMR_PASSWORD],
             "type": ACCESS,
             "jti": str(uuid.uuid4()),
             "iat": now,
@@ -74,7 +81,9 @@ def issue_access(user_id: uuid.UUID, role: str) -> str:
     )
 
 
-def issue_refresh(user_id: uuid.UUID, family_id: uuid.UUID | None = None) -> IssuedRefresh:
+def issue_refresh(
+    user_id: uuid.UUID, family_id: uuid.UUID | None = None, amr: list[str] | None = None
+) -> IssuedRefresh:
     now = _now()
     jti = uuid.uuid4()
     family_id = family_id or uuid.uuid4()
@@ -85,6 +94,7 @@ def issue_refresh(user_id: uuid.UUID, family_id: uuid.UUID | None = None) -> Iss
             "aud": AUDIENCE,
             "sub": str(user_id),
             "type": REFRESH,
+            "amr": amr or [AMR_PASSWORD],
             "jti": str(jti),
             "fam": str(family_id),
             "iat": now,
@@ -119,4 +129,9 @@ def decode(token: str, expected_type: str) -> dict:
             claims["fam"] = uuid.UUID(claims["fam"])
     except (KeyError, ValueError, TypeError):
         raise TokenError("bad_claims") from None
+    amr = claims.get("amr", [AMR_PASSWORD])
+    if not (isinstance(amr, list) and amr and all(isinstance(m, str) for m in amr)
+            and set(amr) <= _VALID_AMR):
+        raise TokenError("bad_amr")
+    claims["amr"] = amr
     return claims
