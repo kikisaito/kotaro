@@ -37,7 +37,7 @@ Fuera del alcance a propósito:
 
 | Ejecución | Estado | Segundos | Peticiones | Celdas pass/fail/skipped/error | Hallazgos |
 |---|---|---|---|---|---|
-| 1 | completed | 6 | 105 | 14/15/2/0 | 18 |
+| 1 | completed | 8 | 105 | 14/15/2/0 | 18 |
 | 2 | completed | 6 | 105 | 14/15/2/0 | 18 |
 
 Sin evaluar en la ejecución 1:
@@ -67,7 +67,7 @@ Detectado (primera ejecución):
 - [high] `object_access.foreign_resource_read` GET /books/v1/{} · Usuario 1
 - [high] `object_access.foreign_resource_read` GET /books/v1/{} · Usuario 2
 - [high] `resource_consumption.login_no_rate_limit` (API) · Anónima
-- [medium] `resource_consumption.no_body_limit` POST /users/v1/register · Anónima
+- [medium] `resource_consumption.no_body_limit` POST /books/v1 · Anónima
 - [medium] `resource_consumption.no_rate_limit` GET / · Anónima
 - [critical] `sql_injection.error_based` GET /users/v1/{} · Usuario 1
 
@@ -75,7 +75,7 @@ Detectado (primera ejecución):
 
 | Ejecución | Estado | Segundos | Peticiones | Celdas pass/fail/skipped/error | Hallazgos |
 |---|---|---|---|---|---|
-| 1 | completed | 7 | 104 | 30/0/1/0 | 0 |
+| 1 | completed | 6 | 104 | 30/0/1/0 | 0 |
 | 2 | completed | 6 | 104 | 30/0/1/0 | 0 |
 
 Sin evaluar en la ejecución 1:

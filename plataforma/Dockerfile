@@ -41,6 +41,8 @@ COPY requirements-dev.txt .
 RUN pip install --root-user-action=ignore -r requirements-dev.txt
 COPY --chown=root:root pyproject.toml ./
 COPY --chown=root:root tests ./tests
+# El runner de Nuclei también se prueba (entradas hostiles), aunque viva en su propia imagen.
+COPY --chown=root:root nuclei/runner.py ./nuclei/runner.py
 USER kotaro
 CMD ["pytest"]
 

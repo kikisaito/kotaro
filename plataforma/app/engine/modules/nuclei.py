@@ -81,24 +81,36 @@ class NucleiModule(Module):
         return CellResult(verdict, "sin coincidencias medias o mayores de Nuclei", observed, detections)
 
     def _normalize(self, ctx: RunContext, findings: list[dict]) -> list[dict]:
+        """Coincidencias de Nuclei -> detecciones. Una coincidencia malformada se descarta, no tumba las demás."""
+        def txt(value, limit: int) -> str:
+            return ("" if value is None else value if isinstance(value, str) else str(value))[:limit]
+
         seen: dict[tuple, dict] = {}
         for f in findings:
-            matched = str(f.get("matched_at") or "")
-            op = match_operation(ctx, "GET", matched) if matched.startswith("http") else None
-            key = (f.get("template_id"), f.get("matcher_name"), op.id if op else matched)
+            if not isinstance(f, dict):
+                continue
+            template = txt(f.get("template_id"), 120)
+            if not template:
+                continue
+            matched = txt(f.get("matched_at"), 2048)
+            op = match_operation(ctx, "GET", matched) if matched.startswith(("http://", "https://")) else None
+            key = (template, txt(f.get("matcher_name"), 120), op.id if op else matched)
             if key in seen:
                 continue
-            severity = SEVERITY_MAP.get(str(f.get("severity") or "").lower(), "info")
+            severity = SEVERITY_MAP.get(txt(f.get("severity"), 20).lower(), "info")
+            extracted = f.get("extracted") if isinstance(f.get("extracted"), list) else []
             seen[key] = {
-                "finding_type": "nuclei.template_match", "severity": severity, "rule": f"nuclei:{f.get('template_id')}",
-                "title": f"Nuclei: {f.get('name') or f.get('template_id')}"[:200],
+                "finding_type": "nuclei.template_match", "severity": severity, "rule": f"nuclei:{template}",
+                "title": f"Nuclei: {txt(f.get('name'), 150) or template}"[:200],
                 "operation_id": op.id if op else None,
                 "evidence": {
                     "request": {"method": "GET", "path": matched[:500]},
-                    "nuclei": {"template_id": f.get("template_id"), "matcher": f.get("matcher_name"),
-                               "tags": f.get("tags"), "extracted": [mask(str(x))[:200] for x in (f.get("extracted") or [])],
-                               "description": (f.get("description") or "")[:1000],
-                               "reference": f.get("reference"), "classification": f.get("classification")}},
+                    "nuclei": {"template_id": template, "matcher": txt(f.get("matcher_name"), 120),
+                               "tags": f.get("tags") if isinstance(f.get("tags"), (list, str)) else None,
+                               "extracted": [mask(txt(x, 200)) for x in extracted[:5]],
+                               "description": txt(f.get("description"), 1000),
+                               "reference": f.get("reference") if isinstance(f.get("reference"), list) else None,
+                               "classification": f.get("classification") if isinstance(f.get("classification"), dict)
+                               else None}},
             }
         return list(seen.values())
-

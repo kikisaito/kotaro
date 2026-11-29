@@ -177,34 +177,46 @@ class ZapModule(Module):
 
     # Normalización -----------------------------------------------------------------------------
     def _normalize(self, ctx: RunContext, alerts: list[dict]) -> list[dict]:
+        """Alertas de ZAP -> detecciones. Tolerante: una alerta malformada se descarta, no tumba las demás."""
+        def txt(value, limit: int) -> str:
+            return ("" if value is None else value if isinstance(value, str) else str(value))[:limit]
+
         seen: dict[tuple, dict] = {}
         host = urlsplit(ctx.project["base_url"]).hostname
         for a in alerts:
-            if (a.get("confidence") or "").lower() == "false positive":
+            if not isinstance(a, dict):
                 continue
-            url = a.get("url") or ""
-            if urlsplit(url).hostname != host:
+            url = a.get("url")
+            if not isinstance(url, str) or len(url) > 4096:
                 continue
-            method = (a.get("method") or "GET").upper()
+            try:
+                parts = urlsplit(url)
+            except ValueError:
+                continue
+            if (txt(a.get("confidence"), 40)).lower() == "false positive" or parts.hostname != host:
+                continue
+            method = txt(a.get("method"), 10).upper() or "GET"
             op = match_operation(ctx, method, url)
-            path = urlsplit(url).path or "/"
-            key = (a.get("pluginId"), method, op.id if op else path)
+            path = parts.path or "/"
+            plugin = txt(a.get("pluginId"), 20)
+            key = (plugin, method, op.id if op else path)
             if key in seen:
                 seen[key]["evidence"]["occurrences"] += 1
                 continue
-            severity = SEVERITY_MAP.get((a.get("risk") or "").lower(), "info")
+            severity = SEVERITY_MAP.get(txt(a.get("risk"), 20).lower(), "info")
+            name = txt(a.get("alert") or a.get("name"), 120) or f"regla {plugin}"
             seen[key] = {
-                "finding_type": "zap.alert", "severity": severity, "rule": f"zap:{a.get('pluginId')}",
-                "title": f"ZAP: {a.get('alert') or a.get('name')} en {method} {op.path if op else path}"[:200],
+                "finding_type": "zap.alert", "severity": severity, "rule": f"zap:{plugin}",
+                "title": f"ZAP: {name} en {method} {op.path if op else path[:60]}"[:200],
                 "operation_id": op.id if op else None,
                 "evidence": {
-                    "request": {"method": method, "path": path[:500], "param": (a.get("param") or "")[:200]},
-                    "zap": {"plugin_id": a.get("pluginId"), "alert": a.get("alert"), "risk": a.get("risk"),
-                            "confidence": a.get("confidence"), "cwe": a.get("cweid"), "wasc": a.get("wascid"),
-                            "attack": mask(a.get("attack") or "")[:300], "evidence": mask(a.get("evidence") or "")[:300],
-                            "description": (a.get("description") or "")[:1000],
-                            "solution": (a.get("solution") or "")[:1000],
-                            "reference": (a.get("reference") or "")[:500]},
+                    "request": {"method": method, "path": path[:500], "param": txt(a.get("param"), 200)},
+                    "zap": {"plugin_id": plugin, "alert": name, "risk": txt(a.get("risk"), 20),
+                            "confidence": txt(a.get("confidence"), 20), "cwe": txt(a.get("cweid"), 10),
+                            "wasc": txt(a.get("wascid"), 10), "attack": mask(txt(a.get("attack"), 300)),
+                            "evidence": mask(txt(a.get("evidence"), 300)),
+                            "description": txt(a.get("description"), 1000), "solution": txt(a.get("solution"), 1000),
+                            "reference": txt(a.get("reference"), 500)},
                     "occurrences": 1},
             }
         return list(seen.values())

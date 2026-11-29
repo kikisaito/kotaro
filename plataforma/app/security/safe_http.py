@@ -31,6 +31,7 @@ import http.client
 import ipaddress
 import socket
 import ssl
+import time
 from dataclasses import dataclass, field
 from typing import Callable, Iterable
 from urllib.parse import urljoin, urlsplit
@@ -38,9 +39,11 @@ from urllib.parse import urljoin, urlsplit
 USER_AGENT = "Kotaro-Scanner/0.3 (+auditoria de seguridad autorizada por el dueno de la API)"
 CONNECT_TIMEOUT = 5.0
 READ_TIMEOUT = 15.0
+TOTAL_TIMEOUT = 30.0      # tiempo máximo de una respuesta completa, aunque llegue de a poco
 MAX_REDIRECTS = 3
 DEFAULT_MAX_BYTES = 1024 * 1024
 _REDIRECTS = {301, 302, 303, 307, 308}
+_LABEL = __import__("re").compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
 
 # Además de lo que ipaddress ya considera no global.
 _EXTRA_BLOCKED = [ipaddress.ip_network(n) for n in (
@@ -121,6 +124,9 @@ def authority_of(url: str) -> str:
         host = host.encode("idna").decode("ascii") if not _is_ip(host) else host
     except UnicodeError:
         raise BlockedDestination("invalid_host") from None
+    # Un nombre DNS válido (RFC 1035): ≤ 253 caracteres, etiquetas de 1 a 63 con letras, dígitos y guiones.
+    if not _is_ip(host) and (len(host) > 253 or not all(_LABEL.fullmatch(label) for label in host.split("."))):
+        raise BlockedDestination("invalid_host")
     try:
         port = parts.port
     except ValueError:
@@ -241,9 +247,22 @@ class SafeClient:
             conn = _PinnedHTTPConnection(host, port, ip, READ_TIMEOUT)
         sent = {"User-Agent": USER_AGENT, "Accept": "*/*", **headers}
         try:
+            deadline = time.monotonic() + TOTAL_TIMEOUT
             conn.request(method, path, body=body, headers=sent)
             raw = conn.getresponse()
-            data = raw.read(max_bytes + 1)
+            # Por partes y con un tiempo TOTAL: un servidor que manda un byte cada medio segundo nunca
+            # dispara el timeout de lectura (que es por operación) y retendría al motor indefinidamente.
+            chunks, size = [], 0
+            while size <= max_bytes:
+                if time.monotonic() > deadline:
+                    raise FetchError("timeout")
+                chunk = raw.read1(min(65536, max_bytes + 1 - size)) if hasattr(raw, "read1") else raw.read(
+                    min(65536, max_bytes + 1 - size))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                size += len(chunk)
+            data = b"".join(chunks)
             resp_headers = {k.lower(): v for k, v in raw.getheaders()}
             truncated = len(data) > max_bytes
             return Response(raw.status, resp_headers, data[:max_bytes], f"{scheme}://{host}:{port}{path}", truncated)

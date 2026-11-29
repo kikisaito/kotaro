@@ -1,6 +1,6 @@
 # Estrés y escenarios inesperados de la plataforma (fases 7 a 12)
 
-Fecha: 2026-11-29 · Qué se probó de lo integrado hoy, qué falló y cómo se corrigió.
+Fecha: 2026-11-29 · Dos rondas: lo integrado hoy (fases 7 a 12) y, después, cada módulo de la plataforma. Once fallos encontrados y corregidos.
 Las pruebas automáticas están en `plataforma/tests/test_stress.py` (y en `test_findings.py`,
 `test_scanners.py` y `test_runs.py`); las de carga en vivo se describen abajo.
 
@@ -32,6 +32,33 @@ Las pruebas automáticas están en `plataforma/tests/test_stress.py` (y en `test
 | El worker muere a mitad de una ejecución | La reconciliación la cierra como `failed / worker_lost` (~55 s); ningún hallazgo se resuelve por ella; la siguiente ejecución completa |
 | Carga: 32 hilos durante 30 s contra la API (dentro de la red, sin el gateway): listas, hallazgos, matriz, reportes JSON/HTML/Excel, exportación y paquetes | 6 883 peticiones (229/s), **0 errores 5xx**, 0 errores de pool; p95 de las 200: 226 ms. El resto, 429 del límite por usuario de la propia API (es lo esperado) |
 | Validación contra el laboratorio después de los cambios | Igual: 92,9 % de detección, 0 críticos o altos en la endurecida, dos ejecuciones idénticas |
+
+## Segunda ronda: módulo por módulo (`tests/test_stress_modules.py`)
+
+Concurrencia, entradas hostiles y casos límite en cada módulo de la plataforma. Cinco fallos nuevos, corregidos:
+
+| # | Módulo | Escenario | Antes | Ahora |
+|---|---|---|---|---|
+| 7 | Proyectos | URL base con un host de más de 253 caracteres | **500** (pasaba la app y lo rechazaba el `CHECK` de la BD) | `422` en `safe_http.authority_of`: nombre DNS válido (≤ 253, etiquetas de 1 a 63) |
+| 8 | Verificación | El archivo de verificación guardado con BOM (el Bloc de notas de Windows lo pone) | `content_mismatch`: un dueño legítimo no podía verificar | Se ignora el BOM |
+| 9 | `safe_http` | Un servidor que manda un byte cada medio segundo | Retenía al motor ~50 s por petición (el timeout era por lectura) | Tiempo total de 30 s por respuesta (`timeout`) |
+| 10 | Hallazgos | Diez «aceptar» simultáneos del mismo hallazgo | **Cuatro ganadores** y cuatro eventos | `UPDATE` condicional atómico: uno gana, el resto `409 invalid_transition` |
+| 11 | ZAP y Nuclei | Una alerta malformada (URL que no es texto, campos nulos) | Se perdían **todos** los resultados del escaneo | Se descarta esa alerta; el resto se normaliza (10 000 alertas en < 10 s) |
+| — | Runner de Nuclei | `target` con espacios (`http://x -t /etc`) | Se aceptaba (sin shell, así que inofensivo) | Rechazado: una URL, no argumentos |
+
+Resistieron sin cambios:
+
+| Módulo | Escenarios |
+|---|---|
+| Cuentas | JSON anidado 8 000 niveles en el body (400), cuerpos raros (lista, null, NoSQL, NUL, BOM, claves duplicadas), cuerpo de 20 KB (413), usuarios hostiles (1 000 caracteres, RTL, NUL, `<script>`, ancho completo), 12 registros simultáneos del mismo usuario (uno gana), 10 refrescos simultáneos del mismo token (como mucho uno gana), 20 intentos de fuerza bruta en paralelo (bloqueo; ni la contraseña correcta entra después), código TOTP repetido (rechazado), baja de la cuenta con peticiones en curso (sin 500; después 401) |
+| Proyectos | 23 URLs hostiles (IP decimal, octal, hexadecimal, `127.1`, IPv6 local y mapeada, `localhost.`, metadatos, CGNAT, `gopher:`, `file:`, `javascript:`, CRLF…), 15 altas simultáneas |
+| Verificación | Archivo de 5 MB, HTML, redirección a los metadatos de la nube (bloqueada), servidor lento (timeout); TXT de 10 KB × 50, vacíos o con NUL |
+| Contratos | Alias YAML, etiqueta `!!python/object`, `$ref` externo (se acepta con aviso y nunca se sigue), `$ref` circular, vacío, versión inexistente, no UTF-8, lista; más de 5 MB; 2 000 operaciones (el máximo, en < 60 s) y 2 002 (422); 8 subidas simultáneas (versiones sin repetir y una sola operación estable) |
+| Identidades | 10 recursos iguales a la vez (uno gana), 10 identidades con el mismo nombre (una gana), credenciales hostiles |
+| Ejecuciones | 15 altas simultáneas (una gana), 10 cancelaciones a la vez, 8 workers reclamando la misma (uno la toma) |
+| `safe_http` | Redirecciones en bucle, cuerpo infinito (se corta), respuesta cortada, basura que no es HTTP, 500 cabeceras |
+| Reportes | 8 paquetes generados a la vez (mismo sha256) |
+| Administración | Bitácora con 20 000 eventos (10 páginas en < 10 s) y parámetros extremos |
 
 ## Cómo repetir las pruebas en vivo
 

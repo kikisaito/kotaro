@@ -48,8 +48,8 @@ def command(target: str, proxy_token: str, rate_limit: int, severity: list[str])
 def validate(body: dict) -> tuple[str, str, int, int, list[str]]:
     target = body.get("target")
     parts = urlsplit(target) if isinstance(target, str) else None
-    if parts is None or parts.scheme not in ("http", "https") or not parts.hostname or parts.username or len(target) > 300:
-        raise ValueError("target")
+    if parts is None or parts.scheme not in ("http", "https") or not parts.hostname or parts.username or len(target) > 300             or any(ch.isspace() or ord(ch) < 32 for ch in target):
+        raise ValueError("target")      # sin espacios ni caracteres de control: una URL, no argumentos
     token = body.get("proxy_token")
     if not isinstance(token, str) or not _TOKEN_RE.fullmatch(token):
         raise ValueError("proxy_token")

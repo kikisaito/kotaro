@@ -50,7 +50,8 @@ def check_file(base_url: str, authority: str, code: str, client: SafeClient) -> 
         return VerificationResult(False, "file", exc.reason)
     if response.status != 200:
         return VerificationResult(False, "file", "file_not_found", f"HTTP {response.status}")
-    content = response.text().strip()
+    # Un archivo guardado con BOM (el Bloc de notas de Windows lo pone) sigue siendo el mismo código.
+    content = response.text().lstrip("\ufeff").strip()
     if content != code:
         return VerificationResult(False, "file", "content_mismatch", _snippet(content))
     return VerificationResult(True, "file")

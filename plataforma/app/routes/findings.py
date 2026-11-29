@@ -184,8 +184,17 @@ def _transition(project_id, finding_id, to_status: str, reason: str, values: dic
     if row.status not in allowed_from:
         raise ApiError(409, f"El hallazgo está en {row.status}: no se puede pasar a {to_status}",
                        code="invalid_transition", extra={"current_status": row.status})
-    session.execute(text("UPDATE platform.findings SET status = :s, dismissal_reason = :d, justification = :j "
-                         "WHERE id = :f"), {"s": to_status, "f": finding_id, **values})
+    # Atómico: solo cambia si SIGUE en un estado de partida válido. Con diez peticiones a la vez, una gana
+    # y las demás ven el estado nuevo (409), sin eventos duplicados.
+    changed = session.execute(text(
+        "UPDATE platform.findings SET status = :s, dismissal_reason = :d, justification = :j "
+        "WHERE id = :f AND status = ANY(:allowed) RETURNING id"),
+        {"s": to_status, "f": finding_id, "allowed": list(allowed_from), **values}).first()
+    if changed is None:
+        session.rollback()
+        current = _one(session, project, finding_id).status
+        raise ApiError(409, f"El hallazgo está en {current}: no se puede pasar a {to_status}",
+                       code="invalid_transition", extra={"current_status": current})
     session.execute(text(
         "INSERT INTO platform.finding_events (project_id, finding_id, from_status, to_status, reason, user_id, justification) "
         "VALUES (:p, :f, :fr, :to, :re, :u, :j)"),
