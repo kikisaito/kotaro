@@ -109,9 +109,8 @@ def _store(project: Project, raw: bytes, source: str, source_url: str | None) ->
     session.execute(insert(OperationVersion), rows)
     retired = [o.id for o in existing.values() if o.id not in present and o.retired_at is None]
     if retired:
-        # Los hallazgos abiertos de una operación retirada se cerrarán como
-        # operation_retired cuando exista el seguimiento de hallazgos (fase 9).
         session.execute(update(Operation).where(Operation.id.in_(retired)).values(retired_at=func.now()))
+        _close_retired_findings(session, project, retired)
     diff = _diff(session, previous, version_id)
     record_event(session, "contract_imported", g.current_user.id, project_id=project.id, host=project.host,
                  number=number, source=source, operations=len(parsed.operations), warnings=len(parsed.warnings))
@@ -318,3 +317,18 @@ def update_operations(project_id):
             **_policy_values(op.owner_field, data.policy, data.owner_field, g.current_user.id)))
     session.commit()
     return jsonify(updated=len(ops))
+
+
+def _close_retired_findings(session, project, operation_ids) -> None:
+    """Modelo 7: los hallazgos abiertos de una operación retirada pasan a resolved (operation_retired)."""
+    from sqlalchemy import text
+    rows = session.execute(text(
+        "SELECT id, status FROM platform.findings WHERE project_id = :p AND operation_id = ANY(:ops) "
+        "AND status IN ('new', 'persistent', 'regression') FOR UPDATE"), {"p": project.id, "ops": list(operation_ids)}).all()
+    for row in rows:
+        session.execute(text("UPDATE platform.findings SET status = 'resolved', resolution_reason = 'operation_retired', "
+                             "resolved_at = now() WHERE id = :f"), {"f": row.id})
+        session.execute(text(
+            "INSERT INTO platform.finding_events (project_id, finding_id, from_status, to_status, reason, user_id) "
+            "VALUES (:p, :f, :s, 'resolved', 'operation_retired', :u)"),
+            {"p": project.id, "f": row.id, "s": row.status, "u": g.current_user.id})

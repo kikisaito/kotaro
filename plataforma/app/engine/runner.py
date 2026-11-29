@@ -35,6 +35,7 @@ from psycopg.rows import dict_row
 from .. import verification as verif
 from ..security.events import host_hmac
 from ..security.safe_http import BlockedDestination, FetchError, InternalClient, Response, SafeClient
+from . import findings
 from .auth import AuthError, LoginOperation, Session, open_session, unseal
 from .settings import EngineSettings
 
@@ -314,14 +315,17 @@ class RunContext:
 
     # Resultados y recursos creados ------------------------------------------------------------
     def record(self, cell: Cell, result: CellResult) -> None:
-        self.execute(
-            "INSERT INTO platform.results (project_id, run_id, module, operation_id, identity_id, variant, expected, "
-            "observed, verdict) VALUES (%(p)s, %(r)s, %(m)s, %(o)s, %(i)s, %(va)s, %(e)s, %(ob)s, %(v)s) "
-            "ON CONFLICT DO NOTHING",
-            {"p": self.project["id"], "r": self.run["id"], "m": cell.module, "va": cell.variant,
-             "o": cell.operation.id if cell.operation else None, "i": cell.identity.id,
-             "e": (result.expected or "")[:200] or None, "ob": (result.observed or "")[:200] or None,
-             "v": result.verdict})
+        """La fila de results y los hallazgos de la celda, en UNA transacción (ADR-018, modelo 6.1)."""
+        with self.conn.transaction(), findings.cursor(self.conn) as cur:
+            cur.execute(
+                "INSERT INTO platform.results (project_id, run_id, module, operation_id, identity_id, variant, "
+                "expected, observed, verdict) VALUES (%(p)s, %(r)s, %(m)s, %(o)s, %(i)s, %(va)s, %(e)s, %(ob)s, %(v)s) "
+                "ON CONFLICT DO NOTHING",
+                {"p": self.project["id"], "r": self.run["id"], "m": cell.module, "va": cell.variant,
+                 "o": cell.operation.id if cell.operation else None, "i": cell.identity.id,
+                 "e": (result.expected or "")[:200] or None, "ob": (result.observed or "")[:200] or None,
+                 "v": result.verdict})
+            findings.record_detections(cur, self, cell, result)
         self.cells_evaluated += 1
         for d in result.detections:
             # Un escáner puede atribuir la detección a una operación concreta del contrato.
@@ -474,10 +478,16 @@ class Runner:
                                     "WHERE project_id = %(p)s ORDER BY resource_type, value", {"p": pid})
 
     def _finish(self, ctx: RunContext, status: str, reason: str) -> None:
-        ctx.execute(
-            "UPDATE platform.runs SET status = %(s)s, end_reason = %(e)s, finished_at = now(), heartbeat_at = now(), "
-            "requests_sent = %(q)s, cells_evaluated = %(c)s, current_module = NULL WHERE id = %(r)s AND status = 'running'",
-            {"s": status, "e": reason, "q": ctx.requests_sent, "c": ctx.cells_evaluated, "r": ctx.run["id"]})
+        # Estado final y "resuelto por cobertura" en UNA transacción (modelo 6.2): vale también
+        # para canceladas o fallidas, en lo que alcanzaron a evaluar.
+        with ctx.conn.transaction(), findings.cursor(ctx.conn) as cur:
+            cur.execute(
+                "UPDATE platform.runs SET status = %(s)s, end_reason = %(e)s, finished_at = now(), heartbeat_at = now(), "
+                "requests_sent = %(q)s, cells_evaluated = %(c)s, current_module = NULL "
+                "WHERE id = %(r)s AND status = 'running'",
+                {"s": status, "e": reason, "q": ctx.requests_sent, "c": ctx.cells_evaluated, "r": ctx.run["id"]})
+            if cur.rowcount:
+                ctx.resolved = findings.resolve_not_detected(cur, ctx.project["id"], ctx.run["id"])
         ctx.event("run_finished", run=ctx.run["number"], status=status, reason=reason,
                   requests=ctx.requests_sent, cells=ctx.cells_evaluated)
         metric = {"cancelled": "runs_cancelled", "failed": "runs_failed"}.get(status)

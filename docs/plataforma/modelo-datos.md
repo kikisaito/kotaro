@@ -140,7 +140,8 @@ La **identidad anónima** es una fila real con `auth_type = none`, creada con el
 
 | Campo | Notas |
 |---|---|
-| `module`, `finding_type`, `operation_id`, `identity_id` | La **huella**: única `(project_id, module, finding_type, operation_id, identity_id) NULLS NOT DISTINCT`. `finding_type` → `finding_types` |
+| `module`, `finding_type`, `rule`, `operation_id`, `identity_id` | La **huella**: única `(project_id, module, finding_type, rule, operation_id, identity_id) NULLS NOT DISTINCT`. `finding_type` → `finding_types`. `rule` es la regla del escáner (`zap:10021`, `nuclei:<plantilla>`), vacía en los módulos propios (migración 0009)
+| `cell_variant` | La comprobación de la celda que lo detectó (`headers`, un parámetro…): solo se resuelve si esa misma celda se vuelve a evaluar. Para ZAP y Nuclei cubre la celda del escaneo entero |
 | `severity`, `title` | De la ocurrencia más reciente |
 | `status` | 4.3 |
 | `dismissal_reason`, `justification` | Solo en `accepted`: `accepted_risk` / `false_positive` y justificación obligatoria (`CHECK`) |

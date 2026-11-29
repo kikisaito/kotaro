@@ -301,3 +301,11 @@ class RunIn(StrictIn):
     limits: LimitsIn = Field(default_factory=LimitsIn)
     # Módulos de riesgo medio o alto: hay que confirmarlo en cada ejecución (RF-46).
     confirm_risk: bool = False
+
+
+# --- Hallazgos (fase 9) -------------------------------------------------------------------
+
+class FindingAcceptIn(StrictIn):
+    # accepted_risk: se conoce y se asume; false_positive: Kotaro se equivocó.
+    reason: Annotated[str, StringConstraints(pattern=r"^(accepted_risk|false_positive)$", strict=True)]
+    justification: Annotated[str, StringConstraints(min_length=10, max_length=1000, strip_whitespace=True, strict=True)]

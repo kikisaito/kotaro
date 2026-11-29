@@ -224,6 +224,29 @@ Un proyecto ajeno responde **404**, igual que uno inexistente.
 - **Resultados**: una fila por celda `(módulo, operación, identidad, variante)`; `variant` es la comprobación (`headers`, `cors`…) o el parámetro probado.
 - **Para el frontend**: abrir el SSE al crear la ejecución y reconectar con `reconnect`; si la conexión se corta, `GET /runs/{n}` da el mismo estado.
 
+## Hallazgos y re-testeo (fase 9)
+
+| Método y ruta | Cuerpo | Respuesta |
+|---|---|---|
+| `GET /projects/{id}/findings` | filtros: `status`, `severity` (listas separadas por comas), `open=true`, `module`, `operation_id`, `identity_id`; `limit` (≤ 200), `offset` | 200 `{items: [Finding], total, limit, offset}`, de la más grave a la menos |
+| `GET /projects/{id}/findings/{fid}` | — | 200 `Finding` + `catalog` (recomendación, referencias, mitigación del gateway), `occurrences_detail` (las 20 últimas, con evidencia) y `events` |
+| `POST /projects/{id}/findings/{fid}/accept` | `reason` (`accepted_risk` / `false_positive`), `justification` (10–1000) | 200 `Finding`; desde un estado abierto, si no `invalid_transition` (409, con `current_status`) |
+| `POST /projects/{id}/findings/{fid}/revert` | — | 200 `Finding` en `persistent`; solo desde `accepted` |
+| `GET /projects/{id}/runs/{n}/matrix` | — | 200 `{identities, operations, cells: [{operation_id, identity_id, module, variant, verdict, expected, observed}], totals}` |
+
+```json
+// Finding
+{"id": "…", "module": "object_access", "finding_type": "object_access.foreign_resource_read", "rule": null,
+ "severity": "high", "title": "GET /books/v1/{book_title}: una identidad lee un recurso de otra", "status": "persistent",
+ "operation": {"id": "…", "method": "GET", "path": "/books/v1/{}"}, "identity": {"id": "…", "name": "Usuario 1", "role": "user"},
+ "first_run": 1, "last_run": 2, "occurrences": 2, "detected_at": "…", "resolved_at": null, "resolution_reason": null,
+ "dismissal": null, "owasp": "API1:2023", "cwe": "CWE-639"}
+```
+
+- **Estados** (los asigna el worker al terminar cada celda y al cerrar la ejecución): `new` → `persistent`; `resolved` (`not_detected`) solo si la ejecución **volvió a evaluar** su celda con `pass` o `fail`; `regression` si reaparece. Lo no evaluado (celda `skipped`, ejecución cancelada antes de llegar) conserva su estado. Un `accepted` que se vuelve a detectar sigue aceptado.
+- **Cierres automáticos**: al borrar una identidad (`identity_deleted`) y al importar un contrato que retira una operación (`operation_retired`).
+- **Proyecto concluido** (`summary.concluded` de `GET /projects/{id}`): al menos una ejecución completada y ningún hallazgo abierto. **Repetir** una ejecución: `POST /runs/{n}/repeat` (fase 6).
+
 ## Diferencias con el laboratorio
 
 La autenticación es la del laboratorio (`hardened/`), con dos mejoras que salieron de las pruebas de esta fase:
