@@ -1,0 +1,4726 @@
+# Contrato de la plataforma Kotaro (generado: python -m app.openapi_spec > app/openapi.yaml)
+openapi: 3.1.0
+info:
+  title: Kotaro · plataforma de auditoría de APIs
+  version: 0.6.0
+  description: 'Audita APIs externas con permiso de su dueño y entrega recomendaciones y un paquete de protección. Errores:
+    RFC 9457 (application/problem+json) con `code` estable. Guía: docs/plataforma/frontend.md.'
+servers:
+- url: https://localhost:9443
+security:
+- bearer: []
+tags:
+- name: sistema
+- name: cuentas
+- name: proyectos
+- name: contrato
+- name: identidades
+- name: ejecuciones
+- name: hallazgos
+- name: reportes
+- name: administración
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      tags:
+      - sistema
+      summary: Sonda de vida
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /health/ready:
+    get:
+      operationId: getReady
+      tags:
+      - sistema
+      summary: La base de datos responde
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ready'
+        '503':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /openapi.yaml:
+    get:
+      operationId: getContract
+      tags:
+      - sistema
+      summary: Este contrato
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/yaml:
+              schema: {}
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /openapi.json:
+    get:
+      operationId: getContractJson
+      tags:
+      - sistema
+      summary: Este contrato, en JSON
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /terms:
+    get:
+      operationId: getTerms
+      tags:
+      - cuentas
+      summary: Versión vigente de los términos
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Terms'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /auth/register:
+    post:
+      operationId: register
+      tags:
+      - cuentas
+      summary: Crear cuenta
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterIn'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+        '409':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /auth/login:
+    post:
+      operationId: login
+      tags:
+      - cuentas
+      summary: Iniciar sesión (con TOTP si el MFA está activo)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginIn'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokensOut'
+        '401':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /auth/refresh:
+    post:
+      operationId: refreshTokens
+      tags:
+      - cuentas
+      summary: Rotar el refresh token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshIn'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokensOut'
+        '401':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /auth/logout:
+    post:
+      operationId: logout
+      tags:
+      - cuentas
+      summary: Cerrar la sesión
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshIn'
+      responses:
+        '204':
+          description: Sin contenido
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /me:
+    get:
+      operationId: getMe
+      tags:
+      - cuentas
+      summary: Mi perfil
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    patch:
+      operationId: updateMe
+      tags:
+      - cuentas
+      summary: Cambiar el correo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailIn'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+        '409':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    delete:
+      operationId: deleteAccount
+      tags:
+      - cuentas
+      summary: Dar de baja la cuenta y todos sus proyectos
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteAccountIn'
+      responses:
+        '204':
+          description: Sin contenido
+        '409':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /me/password:
+    put:
+      operationId: changePassword
+      tags:
+      - cuentas
+      summary: Cambiar la contraseña (corta todas las sesiones)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChangeIn'
+      responses:
+        '204':
+          description: Sin contenido
+        '401':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /me/terms:
+    post:
+      operationId: acceptTerms
+      tags:
+      - cuentas
+      summary: Aceptar los términos
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TermsIn'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /mfa/setup:
+    post:
+      operationId: setupMfa
+      tags:
+      - cuentas
+      summary: Generar el secreto TOTP
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MfaSetup'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /mfa/activate:
+    post:
+      operationId: activateMfa
+      tags:
+      - cuentas
+      summary: Activar el MFA
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MfaCodeIn'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /mfa/disable:
+    post:
+      operationId: disableMfa
+      tags:
+      - cuentas
+      summary: Desactivar el MFA
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MfaDisableIn'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '403':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects:
+    get:
+      operationId: listProjects
+      tags:
+      - proyectos
+      summary: Mis proyectos
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectList'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    post:
+      operationId: createProject
+      tags:
+      - proyectos
+      summary: Crear un proyecto
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectIn'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '422':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}:
+    get:
+      operationId: getProject
+      tags:
+      - proyectos
+      summary: Un proyecto
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '404':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    patch:
+      operationId: updateProject
+      tags:
+      - proyectos
+      summary: Editar (cambiar la URL reinicia la verificación)
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectPatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    delete:
+      operationId: deleteProject
+      tags:
+      - proyectos
+      summary: Borrar el proyecto y todo su contenido
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectDeleteIn'
+      responses:
+        '204':
+          description: Sin contenido
+        '409':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/verification:
+    get:
+      operationId: getVerification
+      tags:
+      - proyectos
+      summary: Instrucciones de verificación
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationInstructions'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/verification/check:
+    post:
+      operationId: checkVerification
+      tags:
+      - proyectos
+      summary: Comprobar la propiedad
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerificationCheckIn'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '422':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/contracts:
+    post:
+      operationId: importContract
+      tags:
+      - contrato
+      summary: Subir un contrato
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/yaml:
+            schema:
+              type: string
+          application/json:
+            schema:
+              type: string
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContractImport'
+        '422':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    get:
+      operationId: listContracts
+      tags:
+      - contrato
+      summary: Versiones del contrato
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContractVersionList'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/contracts/import-url:
+    post:
+      operationId: importContractFromUrl
+      tags:
+      - contrato
+      summary: Descargar el contrato de una URL
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContractUrlIn'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContractImport'
+        '422':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/contracts/{number}:
+    get:
+      operationId: getContractVersion
+      tags:
+      - contrato
+      summary: Una versión con sus diferencias
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContractVersionDetail'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/contracts/{number}/document:
+    get:
+      operationId: getContractDocument
+      tags:
+      - contrato
+      summary: El documento original
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: OK
+          content:
+            application/yaml:
+              schema: {}
+            application/json:
+              schema: {}
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/operations:
+    get:
+      operationId: listOperations
+      tags:
+      - contrato
+      summary: Operaciones y su política
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: include_retired
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - 'true'
+          - 'false'
+          - '1'
+          - '0'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationList'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    patch:
+      operationId: updateOperations
+      tags:
+      - contrato
+      summary: Confirmar la política de varias
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperationsBulkIn'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkUpdate'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/operations/{operation_id}:
+    patch:
+      operationId: updateOperation
+      tags:
+      - contrato
+      summary: Política y parámetros de recurso de una
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: operation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperationPatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operation'
+        '422':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/identities:
+    get:
+      operationId: listIdentities
+      tags:
+      - identidades
+      summary: Identidades de prueba
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentityList'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    post:
+      operationId: createIdentity
+      tags:
+      - identidades
+      summary: Crear (la credencial se cifra y nunca se devuelve)
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdentityIn'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Identity'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/identities/{identity_id}:
+    patch:
+      operationId: updateIdentity
+      tags:
+      - identidades
+      summary: Editar
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: identity_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdentityPatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Identity'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    delete:
+      operationId: deleteIdentity
+      tags:
+      - identidades
+      summary: Baja lógica (sus hallazgos abiertos se resuelven)
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: identity_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Sin contenido
+        '409':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/identities/{identity_id}/test:
+    post:
+      operationId: testIdentity
+      tags:
+      - identidades
+      summary: Probar la credencial
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: identity_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdentityTestIn'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentityTest'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/resources:
+    get:
+      operationId: listResources
+      tags:
+      - identidades
+      summary: Recursos de cada identidad
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: identity_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceList'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    post:
+      operationId: createResource
+      tags:
+      - identidades
+      summary: Agregar un recurso
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResourceIn'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Resource'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/resources/{resource_id}:
+    patch:
+      operationId: updateResource
+      tags:
+      - identidades
+      summary: Editar un recurso
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: resource_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResourcePatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Resource'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    delete:
+      operationId: deleteResource
+      tags:
+      - identidades
+      summary: Borrar un recurso
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: resource_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Sin contenido
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/resources/discover:
+    post:
+      operationId: discoverResources
+      tags:
+      - identidades
+      summary: Descubrir recursos de cada identidad
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscoverIn'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Discovery'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/runs:
+    post:
+      operationId: createRun
+      tags:
+      - ejecuciones
+      summary: Encolar una ejecución
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunIn'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '409':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    get:
+      operationId: listRuns
+      tags:
+      - ejecuciones
+      summary: Historial y módulos
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunList'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/runs/{number}:
+    get:
+      operationId: getRun
+      tags:
+      - ejecuciones
+      summary: Una ejecución, su progreso y lo que no se pudo borrar
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunDetail'
+        '404':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/runs/{number}/events:
+    get:
+      operationId: streamRunEvents
+      tags:
+      - ejecuciones
+      summary: 'Progreso en vivo (SSE: progress, end, reconnect)'
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: OK
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/runs/{number}/cancel:
+    post:
+      operationId: cancelRun
+      tags:
+      - ejecuciones
+      summary: Cancelar
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '409':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/runs/{number}/repeat:
+    post:
+      operationId: repeatRun
+      tags:
+      - ejecuciones
+      summary: Repetir con la misma configuración
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '409':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/runs/{number}/matrix:
+    get:
+      operationId: getRunMatrix
+      tags:
+      - hallazgos
+      summary: Matriz identidad × operación
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Matrix'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/findings:
+    get:
+      operationId: listFindings
+      tags:
+      - hallazgos
+      summary: Hallazgos, del más grave al menos
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Lista separada por comas de estados
+      - name: severity
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Lista separada por comas
+      - name: open
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - 'true'
+          - 'false'
+      - name: module
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: operation_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: identity_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FindingList'
+        '422':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/findings/export:
+    get:
+      operationId: exportFindings
+      tags:
+      - hallazgos
+      summary: Los mismos filtros en Excel (máx. 5 000)
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Lista separada por comas de estados
+      - name: severity
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Lista separada por comas
+      - name: open
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - 'true'
+          - 'false'
+      - name: module
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: operation_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: identity_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+        '422':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/findings/{finding_id}:
+    get:
+      operationId: getFinding
+      tags:
+      - hallazgos
+      summary: Detalle con recomendación, ocurrencias y eventos
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: finding_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FindingDetail'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/findings/{finding_id}/accept:
+    post:
+      operationId: acceptFinding
+      tags:
+      - hallazgos
+      summary: Aceptar el riesgo o marcar falso positivo
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: finding_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FindingAcceptIn'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FindingDetail'
+        '409':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/findings/{finding_id}/revert:
+    post:
+      operationId: revertFinding
+      tags:
+      - hallazgos
+      summary: Deshacer la aceptación
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: finding_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FindingDetail'
+        '409':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/runs/{number}/report:
+    get:
+      operationId: getRunReport
+      tags:
+      - reportes
+      summary: Reporte (JSON, HTML imprimible o Excel)
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: format
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - json
+          - html
+          - xlsx
+          default: json
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+            text/html:
+              schema:
+                type: string
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+        '409':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/runs/{number}/protection-package:
+    post:
+      operationId: createProtectionPackage
+      tags:
+      - reportes
+      summary: Generar el paquete de protección (.zip)
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '201':
+          description: OK
+          content:
+            application/zip:
+              schema:
+                type: string
+        '409':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /projects/{project_id}/protection-packages:
+    get:
+      operationId: listProtectionPackages
+      tags:
+      - reportes
+      summary: Paquetes generados
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackageList'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /admin/stats:
+    get:
+      operationId: getAdminStats
+      tags:
+      - administración
+      summary: Métricas anónimas
+      parameters:
+      - name: days
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 365
+          default: 30
+      description: Solo administradores con MFA activo y una sesión iniciada con el segundo factor.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminStats'
+        '403':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /admin/audit-log:
+    get:
+      operationId: listAuditLog
+      tags:
+      - administración
+      summary: Bitácora (paginada por id)
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+      - name: before_id
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: event_type
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: user_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: since
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      description: Solo administradores con MFA activo y una sesión iniciada con el segundo factor.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLog'
+        '403':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Sin sesión válida
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Error (problem+json con un code estable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ContractUrlIn:
+      additionalProperties: false
+      properties:
+        url:
+          maxLength: 2048
+          minLength: 8
+          title: Url
+          type: string
+      required:
+      - url
+      title: ContractUrlIn
+      type: object
+    CredentialIn:
+      additionalProperties: false
+      description: Solo los campos del tipo de la identidad (credential_problem lo comprueba).
+      properties:
+        token:
+          anyOf:
+          - maxLength: 4096
+            minLength: 1
+            type: string
+          - type: 'null'
+          default: null
+          title: Token
+        value:
+          anyOf:
+          - maxLength: 4096
+            minLength: 1
+            type: string
+          - type: 'null'
+          default: null
+          title: Value
+        username:
+          anyOf:
+          - maxLength: 256
+            minLength: 1
+            type: string
+          - type: 'null'
+          default: null
+          title: Username
+        password:
+          anyOf:
+          - maxLength: 256
+            minLength: 1
+            type: string
+          - type: 'null'
+          default: null
+          title: Password
+        username_field:
+          anyOf:
+          - pattern: ^[A-Za-z0-9_.-]{1,100}$
+            type: string
+          - type: 'null'
+          default: null
+          title: Username Field
+        password_field:
+          anyOf:
+          - pattern: ^[A-Za-z0-9_.-]{1,100}$
+            type: string
+          - type: 'null'
+          default: null
+          title: Password Field
+        token_field:
+          anyOf:
+          - pattern: ^[A-Za-z0-9_.-]{1,100}$
+            type: string
+          - type: 'null'
+          default: null
+          title: Token Field
+      title: CredentialIn
+      type: object
+    DeleteAccountIn:
+      additionalProperties: false
+      properties:
+        current_password:
+          maxLength: 128
+          minLength: 1
+          title: Current Password
+          type: string
+        confirm_username:
+          maxLength: 64
+          minLength: 1
+          title: Confirm Username
+          type: string
+      required:
+      - current_password
+      - confirm_username
+      title: DeleteAccountIn
+      type: object
+    DiscoverIn:
+      additionalProperties: false
+      properties: {}
+      title: DiscoverIn
+      type: object
+    EmailIn:
+      additionalProperties: false
+      properties:
+        email:
+          format: email
+          maxLength: 254
+          title: Email
+          type: string
+      required:
+      - email
+      title: EmailIn
+      type: object
+    FindingAcceptIn:
+      additionalProperties: false
+      properties:
+        reason:
+          pattern: ^(accepted_risk|false_positive)$
+          title: Reason
+          type: string
+        justification:
+          maxLength: 1000
+          minLength: 10
+          title: Justification
+          type: string
+      required:
+      - reason
+      - justification
+      title: FindingAcceptIn
+      type: object
+    IdentityIn:
+      additionalProperties: false
+      properties:
+        name:
+          maxLength: 60
+          minLength: 1
+          title: Name
+          type: string
+        role:
+          default: user
+          pattern: ^(admin|user|other)$
+          title: Role
+          type: string
+        role_label:
+          anyOf:
+          - maxLength: 60
+            type: string
+          - type: 'null'
+          default: null
+          title: Role Label
+        auth_type:
+          pattern: ^(login|bearer|cookie|header)$
+          title: Auth Type
+          type: string
+        credential:
+          $ref: '#/components/schemas/CredentialIn'
+        field_name:
+          anyOf:
+          - pattern: ^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$
+            type: string
+          - type: 'null'
+          default: null
+          title: Field Name
+        login_operation_id:
+          anyOf:
+          - format: uuid
+            type: string
+          - type: 'null'
+          default: null
+          title: Login Operation Id
+      required:
+      - name
+      - auth_type
+      - credential
+      title: IdentityIn
+      type: object
+    IdentityPatch:
+      additionalProperties: false
+      properties:
+        name:
+          anyOf:
+          - maxLength: 60
+            minLength: 1
+            type: string
+          - type: 'null'
+          default: null
+          title: Name
+        role:
+          anyOf:
+          - pattern: ^(admin|user|other)$
+            type: string
+          - type: 'null'
+          default: null
+          title: Role
+        role_label:
+          anyOf:
+          - maxLength: 60
+            type: string
+          - type: 'null'
+          default: null
+          title: Role Label
+        credential:
+          anyOf:
+          - $ref: '#/components/schemas/CredentialIn'
+          - type: 'null'
+          default: null
+        field_name:
+          anyOf:
+          - pattern: ^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$
+            type: string
+          - type: 'null'
+          default: null
+          title: Field Name
+        login_operation_id:
+          anyOf:
+          - format: uuid
+            type: string
+          - type: 'null'
+          default: null
+          title: Login Operation Id
+      title: IdentityPatch
+      type: object
+    IdentityTestIn:
+      additionalProperties: false
+      properties:
+        operation_id:
+          anyOf:
+          - format: uuid
+            type: string
+          - type: 'null'
+          default: null
+          title: Operation Id
+      title: IdentityTestIn
+      type: object
+    LimitsIn:
+      additionalProperties: false
+      description: Límites por ejecución (RF-47 de hindama).
+      properties:
+        rps:
+          default: 5
+          maximum: 20
+          minimum: 0.5
+          title: Rps
+          type: number
+        max_requests:
+          default: 1000
+          maximum: 5000
+          minimum: 1
+          title: Max Requests
+          type: integer
+        max_minutes:
+          default: 15
+          maximum: 30
+          minimum: 1
+          title: Max Minutes
+          type: integer
+      title: LimitsIn
+      type: object
+    LoginIn:
+      additionalProperties: false
+      properties:
+        username:
+          maxLength: 64
+          minLength: 1
+          title: Username
+          type: string
+        password:
+          maxLength: 128
+          minLength: 1
+          title: Password
+          type: string
+        totp:
+          anyOf:
+          - pattern: ^[0-9]{6}$
+            type: string
+          - type: 'null'
+          default: null
+          title: Totp
+      required:
+      - username
+      - password
+      title: LoginIn
+      type: object
+    MfaCodeIn:
+      additionalProperties: false
+      properties:
+        code:
+          pattern: ^[0-9]{6}$
+          title: Code
+          type: string
+      required:
+      - code
+      title: MfaCodeIn
+      type: object
+    MfaDisableIn:
+      additionalProperties: false
+      properties:
+        code:
+          pattern: ^[0-9]{6}$
+          title: Code
+          type: string
+        current_password:
+          maxLength: 128
+          minLength: 1
+          title: Current Password
+          type: string
+      required:
+      - code
+      - current_password
+      title: MfaDisableIn
+      type: object
+    OperationPatch:
+      additionalProperties: false
+      properties:
+        policy:
+          anyOf:
+          - pattern: ^(public|authenticated|owner_only|owner_or_admin|admin_only)$
+            type: string
+          - type: 'null'
+          default: null
+          title: Policy
+        owner_field:
+          anyOf:
+          - maxLength: 200
+            minLength: 1
+            pattern: ^[A-Za-z0-9_.\[\]-]+$
+            type: string
+          - type: 'null'
+          default: null
+          title: Owner Field
+        resource_parameters:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/ResourceParameterIn'
+            maxItems: 20
+            type: array
+          - type: 'null'
+          default: null
+          title: Resource Parameters
+      title: OperationPatch
+      type: object
+    OperationsBulkIn:
+      additionalProperties: false
+      properties:
+        operation_ids:
+          items:
+            format: uuid
+            type: string
+          maxItems: 500
+          minItems: 1
+          title: Operation Ids
+          type: array
+        policy:
+          anyOf:
+          - pattern: ^(public|authenticated|owner_only|owner_or_admin|admin_only)$
+            type: string
+          - type: 'null'
+          title: Policy
+        owner_field:
+          anyOf:
+          - maxLength: 200
+            minLength: 1
+            pattern: ^[A-Za-z0-9_.\[\]-]+$
+            type: string
+          - type: 'null'
+          default: null
+          title: Owner Field
+      required:
+      - operation_ids
+      - policy
+      title: OperationsBulkIn
+      type: object
+    PasswordChangeIn:
+      additionalProperties: false
+      properties:
+        current_password:
+          maxLength: 128
+          minLength: 1
+          title: Current Password
+          type: string
+        password:
+          maxLength: 128
+          minLength: 12
+          title: Password
+          type: string
+      required:
+      - current_password
+      - password
+      title: PasswordChangeIn
+      type: object
+    ProjectDeleteIn:
+      additionalProperties: false
+      properties:
+        confirm_name:
+          maxLength: 100
+          minLength: 1
+          title: Confirm Name
+          type: string
+      required:
+      - confirm_name
+      title: ProjectDeleteIn
+      type: object
+    ProjectIn:
+      additionalProperties: false
+      properties:
+        name:
+          maxLength: 100
+          minLength: 1
+          title: Name
+          type: string
+        description:
+          anyOf:
+          - maxLength: 500
+            type: string
+          - type: 'null'
+          default: null
+          title: Description
+        base_url:
+          maxLength: 2048
+          minLength: 8
+          title: Base Url
+          type: string
+      required:
+      - name
+      - base_url
+      title: ProjectIn
+      type: object
+    ProjectPatch:
+      additionalProperties: false
+      properties:
+        name:
+          anyOf:
+          - maxLength: 100
+            minLength: 1
+            type: string
+          - type: 'null'
+          default: null
+          title: Name
+        description:
+          anyOf:
+          - maxLength: 500
+            type: string
+          - type: 'null'
+          default: null
+          title: Description
+        base_url:
+          anyOf:
+          - maxLength: 2048
+            minLength: 8
+            type: string
+          - type: 'null'
+          default: null
+          title: Base Url
+      title: ProjectPatch
+      type: object
+    RefreshIn:
+      additionalProperties: false
+      properties:
+        refresh_token:
+          maxLength: 2048
+          minLength: 1
+          title: Refresh Token
+          type: string
+      required:
+      - refresh_token
+      title: RefreshIn
+      type: object
+    RegisterIn:
+      additionalProperties: false
+      properties:
+        username:
+          pattern: ^[a-zA-Z0-9_]{3,32}$
+          title: Username
+          type: string
+        email:
+          format: email
+          maxLength: 254
+          title: Email
+          type: string
+        password:
+          maxLength: 128
+          minLength: 12
+          title: Password
+          type: string
+      required:
+      - username
+      - email
+      - password
+      title: RegisterIn
+      type: object
+    ResourceIn:
+      additionalProperties: false
+      properties:
+        identity_id:
+          format: uuid
+          title: Identity Id
+          type: string
+        resource_type:
+          pattern: ^[a-z0-9_-]{1,60}$
+          title: Resource Type
+          type: string
+        value:
+          maxLength: 200
+          minLength: 1
+          title: Value
+          type: string
+      required:
+      - identity_id
+      - resource_type
+      - value
+      title: ResourceIn
+      type: object
+    ResourceParameterIn:
+      additionalProperties: false
+      properties:
+        name:
+          maxLength: 100
+          minLength: 1
+          title: Name
+          type: string
+        type:
+          pattern: ^[a-z0-9_-]{1,60}$
+          title: Type
+          type: string
+      required:
+      - name
+      - type
+      title: ResourceParameterIn
+      type: object
+    ResourcePatch:
+      additionalProperties: false
+      properties:
+        identity_id:
+          anyOf:
+          - format: uuid
+            type: string
+          - type: 'null'
+          default: null
+          title: Identity Id
+        resource_type:
+          anyOf:
+          - pattern: ^[a-z0-9_-]{1,60}$
+            type: string
+          - type: 'null'
+          default: null
+          title: Resource Type
+        value:
+          anyOf:
+          - maxLength: 200
+            minLength: 1
+            type: string
+          - type: 'null'
+          default: null
+          title: Value
+      title: ResourcePatch
+      type: object
+    RunIn:
+      additionalProperties: false
+      properties:
+        modules:
+          items:
+            pattern: ^[a-z_]{1,40}$
+            type: string
+          maxItems: 10
+          minItems: 1
+          title: Modules
+          type: array
+        limits:
+          $ref: '#/components/schemas/LimitsIn'
+        confirm_risk:
+          default: false
+          title: Confirm Risk
+          type: boolean
+      required:
+      - modules
+      title: RunIn
+      type: object
+    TermsIn:
+      additionalProperties: false
+      properties:
+        version:
+          maxLength: 20
+          minLength: 1
+          title: Version
+          type: string
+      required:
+      - version
+      title: TermsIn
+      type: object
+    TermsOut:
+      properties:
+        current_version:
+          title: Current Version
+          type: string
+        accepted_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Accepted Version
+        accepted_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Accepted At
+        accepted:
+          title: Accepted
+          type: boolean
+      required:
+      - current_version
+      - accepted_version
+      - accepted_at
+      - accepted
+      title: TermsOut
+      type: object
+    TokensOut:
+      properties:
+        access_token:
+          title: Access Token
+          type: string
+        refresh_token:
+          title: Refresh Token
+          type: string
+        token_type:
+          default: Bearer
+          title: Token Type
+          type: string
+        expires_in:
+          title: Expires In
+          type: integer
+      required:
+      - access_token
+      - refresh_token
+      - expires_in
+      title: TokensOut
+      type: object
+    UserOut:
+      description: Datos del propio usuario. Sin hash, contadores ni secretos, aunque se agreguen al modelo.
+      properties:
+        id:
+          title: Id
+          type: string
+        username:
+          title: Username
+          type: string
+        email:
+          title: Email
+          type: string
+        role:
+          title: Role
+          type: string
+        mfa_enabled:
+          title: Mfa Enabled
+          type: boolean
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+        terms:
+          $ref: '#/components/schemas/TermsOut'
+      required:
+      - id
+      - username
+      - email
+      - role
+      - mfa_enabled
+      - created_at
+      - terms
+      title: UserOut
+      type: object
+    VerificationCheckIn:
+      additionalProperties: false
+      properties:
+        method:
+          pattern: ^(file|dns|lab)$
+          title: Method
+          type: string
+      required:
+      - method
+      title: VerificationCheckIn
+      type: object
+    Problem:
+      type: object
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+        request_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+      required:
+      - type
+      - title
+      - status
+      - code
+      additionalProperties: true
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+        version:
+          type: string
+        lab_mode:
+          type: boolean
+      required:
+      - status
+      - version
+      - lab_mode
+      additionalProperties: false
+    Ready:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+      - status
+      additionalProperties: false
+    Terms:
+      type: object
+      properties:
+        current_version:
+          type: string
+      required:
+      - current_version
+      additionalProperties: false
+    Message:
+      type: object
+      properties:
+        status:
+          type: string
+        message:
+          type: string
+      required:
+      - status
+      - message
+      additionalProperties: false
+    MfaSetup:
+      type: object
+      properties:
+        secret:
+          type: string
+        otpauth_uri:
+          type: string
+        message:
+          type: string
+      required:
+      - secret
+      - otpauth_uri
+      - message
+      additionalProperties: false
+    Project:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          anyOf:
+          - type: string
+          - type: 'null'
+        base_url:
+          type: string
+        host:
+          type: string
+        is_lab:
+          type: boolean
+        verification:
+          type: object
+          properties:
+            status:
+              type: string
+              enum:
+              - pending
+              - verified
+            method:
+              anyOf:
+              - type: string
+              - type: 'null'
+            verified_at:
+              anyOf:
+              - type: string
+                format: date-time
+              - type: 'null'
+          required:
+          - status
+          - method
+          - verified_at
+          additionalProperties: false
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        summary:
+          type: object
+          properties:
+            open_findings:
+              type: object
+              properties:
+                critical:
+                  type: integer
+                high:
+                  type: integer
+                medium:
+                  type: integer
+                low:
+                  type: integer
+                info:
+                  type: integer
+                total:
+                  type: integer
+              required:
+              - critical
+              - high
+              - medium
+              - low
+              - info
+              - total
+              additionalProperties: false
+            last_run:
+              anyOf:
+              - type: object
+                properties:
+                  number:
+                    type: integer
+                  status:
+                    type: string
+                    enum:
+                    - queued
+                    - running
+                    - completed
+                    - cancelled
+                    - failed
+                  created_at:
+                    type: string
+                    format: date-time
+                  finished_at:
+                    anyOf:
+                    - type: string
+                      format: date-time
+                    - type: 'null'
+                required:
+                - number
+                - status
+                - created_at
+                - finished_at
+                additionalProperties: false
+              - type: 'null'
+            concluded:
+              type: boolean
+          required:
+          - open_findings
+          - last_run
+          - concluded
+          additionalProperties: false
+      required:
+      - id
+      - name
+      - description
+      - base_url
+      - host
+      - is_lab
+      - verification
+      - created_at
+      - updated_at
+      - summary
+      additionalProperties: false
+    ProjectList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Project'
+      required:
+      - items
+      additionalProperties: false
+    VerificationInstructions:
+      type: object
+      properties:
+        status:
+          type: string
+        method:
+          anyOf:
+          - type: string
+          - type: 'null'
+        verified_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        code:
+          type: string
+        methods:
+          type: object
+          properties:
+            file:
+              type: object
+              properties:
+                url:
+                  type: string
+                content:
+                  type: string
+              required:
+              - url
+              - content
+              additionalProperties: false
+            dns:
+              type: object
+              properties:
+                name:
+                  type: string
+                type:
+                  type: string
+                value:
+                  type: string
+              required:
+              - name
+              - type
+              - value
+              additionalProperties: false
+            lab:
+              type: object
+              properties:
+                available:
+                  type: boolean
+              required:
+              - available
+              additionalProperties: false
+          required:
+          - file
+          - dns
+          - lab
+          additionalProperties: false
+      required:
+      - status
+      - method
+      - verified_at
+      - code
+      - methods
+      additionalProperties: false
+    ContractDiff:
+      type: object
+      properties:
+        added:
+          type: array
+          items:
+            type: string
+        removed:
+          type: array
+          items:
+            type: string
+        modified:
+          type: array
+          items:
+            type: string
+      required:
+      - added
+      - removed
+      - modified
+      additionalProperties: false
+    ContractImport:
+      type: object
+      properties:
+        number:
+          type: integer
+        source:
+          type: string
+        source_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+        format:
+          type: string
+        openapi_version:
+          type: string
+        title:
+          anyOf:
+          - type: string
+          - type: 'null'
+        sha256:
+          type: string
+        operations:
+          type: integer
+        warnings:
+          type: array
+          items: {}
+        diff:
+          $ref: '#/components/schemas/ContractDiff'
+      required:
+      - number
+      - source
+      - source_url
+      - format
+      - openapi_version
+      - title
+      - sha256
+      - operations
+      - warnings
+      - diff
+      additionalProperties: false
+    ContractVersion:
+      type: object
+      properties:
+        number:
+          type: integer
+        source:
+          type: string
+        source_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+        format:
+          type: string
+        openapi_version:
+          type: string
+        sha256:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        operations:
+          type: integer
+        warnings:
+          type: integer
+      required:
+      - number
+      - source
+      - source_url
+      - format
+      - openapi_version
+      - sha256
+      - created_at
+      - operations
+      - warnings
+      additionalProperties: false
+    ContractVersionList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContractVersion'
+      required:
+      - items
+      additionalProperties: false
+    ContractVersionDetail:
+      type: object
+      properties:
+        number:
+          type: integer
+        source:
+          type: string
+        source_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+        format:
+          type: string
+        openapi_version:
+          type: string
+        sha256:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        operations:
+          type: integer
+        warnings:
+          type: array
+          items: {}
+        diff:
+          $ref: '#/components/schemas/ContractDiff'
+      required:
+      - number
+      - source
+      - source_url
+      - format
+      - openapi_version
+      - sha256
+      - created_at
+      - operations
+      - warnings
+      - diff
+      additionalProperties: false
+    Operation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        method:
+          type: string
+        path:
+          type: string
+        normalized_path:
+          type: string
+        operation_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+        suggested_policy:
+          anyOf:
+          - type: string
+          - type: 'null'
+        policy:
+          anyOf:
+          - type: string
+          - type: 'null'
+        confirmed:
+          type: boolean
+        owner_field:
+          anyOf:
+          - type: string
+          - type: 'null'
+        resource_parameters:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              type:
+                type: string
+            required:
+            - name
+            - type
+            additionalProperties: false
+        retired:
+          type: boolean
+        declares_security:
+          type: boolean
+        parameters:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                anyOf:
+                - type: string
+                - type: 'null'
+              in:
+                anyOf:
+                - type: string
+                - type: 'null'
+              required:
+                type: boolean
+            required:
+            - name
+            - in
+            - required
+            additionalProperties: false
+      required:
+      - id
+      - method
+      - path
+      - normalized_path
+      - operation_id
+      - suggested_policy
+      - policy
+      - confirmed
+      - owner_field
+      - resource_parameters
+      - retired
+      - declares_security
+      - parameters
+      additionalProperties: false
+    OperationList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Operation'
+        summary:
+          type: object
+          properties:
+            total:
+              type: integer
+            confirmed:
+              type: integer
+            pending:
+              type: integer
+          required:
+          - total
+          - confirmed
+          - pending
+          additionalProperties: false
+      required:
+      - items
+      - summary
+      additionalProperties: false
+    BulkUpdate:
+      type: object
+      properties:
+        updated:
+          type: integer
+      required:
+      - updated
+      additionalProperties: false
+    Identity:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        role:
+          type: string
+        role_label:
+          anyOf:
+          - type: string
+          - type: 'null'
+        auth_type:
+          type: string
+        anonymous:
+          type: boolean
+        credential_suffix:
+          anyOf:
+          - type: string
+          - type: 'null'
+        field_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+        login_operation_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+        status:
+          type: string
+        resources:
+          type: integer
+        last_tested_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        last_test_status_code:
+          anyOf:
+          - type: integer
+          - type: 'null'
+      required:
+      - id
+      - name
+      - role
+      - role_label
+      - auth_type
+      - anonymous
+      - credential_suffix
+      - field_name
+      - login_operation_id
+      - status
+      - resources
+      - last_tested_at
+      - last_test_status_code
+      additionalProperties: false
+    IdentityList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Identity'
+      required:
+      - items
+      additionalProperties: false
+    IdentityTest:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        status_code:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+        operation:
+          type: string
+      required:
+      - ok
+      - status_code
+      - reason
+      - operation
+      additionalProperties: false
+    Resource:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        identity_id:
+          type: string
+          format: uuid
+        identity_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+        resource_type:
+          type: string
+        value:
+          type: string
+        source:
+          type: string
+      required:
+      - id
+      - identity_id
+      - identity_name
+      - resource_type
+      - value
+      - source
+      additionalProperties: false
+    ResourceList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Resource'
+      required:
+      - items
+      additionalProperties: false
+    Discovery:
+      type: object
+      properties:
+        created:
+          type: integer
+        ambiguous:
+          type: array
+          items: {}
+        ambiguous_total:
+          type: integer
+        requests:
+          type: integer
+        errors:
+          type: array
+          items: {}
+      required:
+      - created
+      - ambiguous
+      - ambiguous_total
+      - requests
+      - errors
+      additionalProperties: false
+    RunProgress:
+      type: object
+      properties:
+        requests_sent:
+          type: integer
+        current_module:
+          anyOf:
+          - type: string
+          - type: 'null'
+        cells_planned:
+          type: integer
+        cells_evaluated:
+          type: integer
+        percent:
+          type: integer
+      required:
+      - requests_sent
+      - current_module
+      - cells_planned
+      - cells_evaluated
+      - percent
+      additionalProperties: false
+    Run:
+      type: object
+      properties:
+        number:
+          type: integer
+        status:
+          type: string
+          enum:
+          - queued
+          - running
+          - completed
+          - cancelled
+          - failed
+        end_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+        config:
+          type: object
+          properties: {}
+          required: []
+          additionalProperties: true
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        finished_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        cancel_requested:
+          type: boolean
+        progress:
+          $ref: '#/components/schemas/RunProgress'
+        repeat_of:
+          anyOf:
+          - type: integer
+          - type: 'null'
+      required:
+      - number
+      - status
+      - end_reason
+      - config
+      - created_at
+      - started_at
+      - finished_at
+      - cancel_requested
+      - progress
+      - repeat_of
+      additionalProperties: false
+    RunDetail:
+      type: object
+      properties:
+        number:
+          type: integer
+        status:
+          type: string
+          enum:
+          - queued
+          - running
+          - completed
+          - cancelled
+          - failed
+        end_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+        config:
+          type: object
+          properties: {}
+          required: []
+          additionalProperties: true
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        finished_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        cancel_requested:
+          type: boolean
+        progress:
+          $ref: '#/components/schemas/RunProgress'
+        repeat_of:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        created_resources:
+          type: object
+          properties:
+            pending:
+              type: integer
+            deleted:
+              type: integer
+            failed:
+              type: integer
+            failed_items:
+              type: array
+              items:
+                type: object
+                properties:
+                  location:
+                    type: string
+                  last_error:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                  operation:
+                    type: string
+                required:
+                - location
+                - last_error
+                - operation
+                additionalProperties: false
+          required:
+          - pending
+          - deleted
+          - failed
+          - failed_items
+          additionalProperties: false
+      required:
+      - number
+      - status
+      - end_reason
+      - config
+      - created_at
+      - started_at
+      - finished_at
+      - cancel_requested
+      - progress
+      - repeat_of
+      - created_resources
+      additionalProperties: false
+    RunList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Run'
+        available_modules:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              risky:
+                type: boolean
+            required:
+            - name
+            - risky
+            additionalProperties: false
+      required:
+      - items
+      - available_modules
+      additionalProperties: false
+    Finding:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        module:
+          type: string
+        finding_type:
+          type: string
+        rule:
+          anyOf:
+          - type: string
+          - type: 'null'
+        severity:
+          type: string
+          enum:
+          - critical
+          - high
+          - medium
+          - low
+          - info
+        title:
+          type: string
+        status:
+          type: string
+          enum:
+          - new
+          - persistent
+          - regression
+          - resolved
+          - accepted
+        operation:
+          anyOf:
+          - type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              method:
+                type: string
+              path:
+                type: string
+            required:
+            - id
+            - method
+            - path
+            additionalProperties: false
+          - type: 'null'
+        identity:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            role:
+              type: string
+          required:
+          - id
+          - name
+          - role
+          additionalProperties: false
+        first_run:
+          type: integer
+        last_run:
+          type: integer
+        occurrences:
+          type: integer
+        detected_at:
+          type: string
+          format: date-time
+        resolved_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        resolution_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+        dismissal:
+          anyOf:
+          - type: object
+            properties:
+              reason:
+                type: string
+              justification:
+                type: string
+            required:
+            - reason
+            - justification
+            additionalProperties: false
+          - type: 'null'
+        owasp:
+          type: string
+        cwe:
+          anyOf:
+          - type: string
+          - type: 'null'
+      required:
+      - id
+      - module
+      - finding_type
+      - rule
+      - severity
+      - title
+      - status
+      - operation
+      - identity
+      - first_run
+      - last_run
+      - occurrences
+      - detected_at
+      - resolved_at
+      - resolution_reason
+      - dismissal
+      - owasp
+      - cwe
+      additionalProperties: false
+    FindingList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Finding'
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      additionalProperties: false
+    FindingDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        module:
+          type: string
+        finding_type:
+          type: string
+        rule:
+          anyOf:
+          - type: string
+          - type: 'null'
+        severity:
+          type: string
+          enum:
+          - critical
+          - high
+          - medium
+          - low
+          - info
+        title:
+          type: string
+        status:
+          type: string
+          enum:
+          - new
+          - persistent
+          - regression
+          - resolved
+          - accepted
+        operation:
+          anyOf:
+          - type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              method:
+                type: string
+              path:
+                type: string
+            required:
+            - id
+            - method
+            - path
+            additionalProperties: false
+          - type: 'null'
+        identity:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            role:
+              type: string
+          required:
+          - id
+          - name
+          - role
+          additionalProperties: false
+        first_run:
+          type: integer
+        last_run:
+          type: integer
+        occurrences:
+          type: integer
+        detected_at:
+          type: string
+          format: date-time
+        resolved_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        resolution_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+        dismissal:
+          anyOf:
+          - type: object
+            properties:
+              reason:
+                type: string
+              justification:
+                type: string
+            required:
+            - reason
+            - justification
+            additionalProperties: false
+          - type: 'null'
+        owasp:
+          type: string
+        cwe:
+          anyOf:
+          - type: string
+          - type: 'null'
+        catalog:
+          type: object
+          properties:
+            title:
+              type: string
+            recommendation:
+              type: string
+            references: {}
+            gateway_mitigation:
+              anyOf:
+              - type: string
+              - type: 'null'
+          required:
+          - title
+          - recommendation
+          - references
+          - gateway_mitigation
+          additionalProperties: false
+        occurrences_detail:
+          type: array
+          items:
+            type: object
+            properties:
+              run:
+                type: integer
+              severity:
+                type: string
+                enum:
+                - critical
+                - high
+                - medium
+                - low
+                - info
+              explanation:
+                anyOf:
+                - type: string
+                - type: 'null'
+              evidence: {}
+              detected_at:
+                type: string
+                format: date-time
+            required:
+            - run
+            - severity
+            - explanation
+            - evidence
+            - detected_at
+            additionalProperties: false
+        events:
+          type: array
+          items:
+            type: object
+            properties:
+              from:
+                anyOf:
+                - type: string
+                - type: 'null'
+              to:
+                type: string
+              reason:
+                type: string
+              run:
+                anyOf:
+                - type: integer
+                - type: 'null'
+              by_user:
+                type: boolean
+              justification:
+                anyOf:
+                - type: string
+                - type: 'null'
+              at:
+                type: string
+                format: date-time
+            required:
+            - from
+            - to
+            - reason
+            - run
+            - by_user
+            - justification
+            - at
+            additionalProperties: false
+      required:
+      - id
+      - module
+      - finding_type
+      - rule
+      - severity
+      - title
+      - status
+      - operation
+      - identity
+      - first_run
+      - last_run
+      - occurrences
+      - detected_at
+      - resolved_at
+      - resolution_reason
+      - dismissal
+      - owasp
+      - cwe
+      - catalog
+      - occurrences_detail
+      - events
+      additionalProperties: false
+    Matrix:
+      type: object
+      properties:
+        run:
+          type: integer
+        status:
+          type: string
+          enum:
+          - queued
+          - running
+          - completed
+          - cancelled
+          - failed
+        identities:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              role:
+                type: string
+            required:
+            - id
+            - name
+            - role
+            additionalProperties: false
+        operations:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              method:
+                type: string
+              path:
+                type: string
+            required:
+            - id
+            - method
+            - path
+            additionalProperties: false
+        cells:
+          type: array
+          items:
+            type: object
+            properties:
+              operation_id:
+                anyOf:
+                - type: string
+                  format: uuid
+                - type: 'null'
+              identity_id:
+                type: string
+                format: uuid
+              module:
+                type: string
+              variant:
+                anyOf:
+                - type: string
+                - type: 'null'
+              verdict:
+                type: string
+                enum:
+                - pass
+                - fail
+                - skipped
+                - error
+              expected:
+                anyOf:
+                - type: string
+                - type: 'null'
+              observed:
+                anyOf:
+                - type: string
+                - type: 'null'
+            required:
+            - operation_id
+            - identity_id
+            - module
+            - variant
+            - verdict
+            - expected
+            - observed
+            additionalProperties: false
+        totals:
+          type: object
+          properties:
+            pass:
+              type: integer
+            fail:
+              type: integer
+            skipped:
+              type: integer
+            error:
+              type: integer
+          required:
+          - pass
+          - fail
+          - skipped
+          - error
+          additionalProperties: false
+      required:
+      - run
+      - status
+      - identities
+      - operations
+      - cells
+      - totals
+      additionalProperties: false
+    Report:
+      type: object
+      properties:
+        generated_at:
+          type: string
+          format: date-time
+        project:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            base_url:
+              type: string
+            is_lab:
+              type: boolean
+          required:
+          - id
+          - name
+          - base_url
+          - is_lab
+          additionalProperties: false
+        run:
+          type: object
+          properties:
+            number:
+              type: integer
+            status:
+              type: string
+              enum:
+              - queued
+              - running
+              - completed
+              - cancelled
+              - failed
+            end_reason:
+              anyOf:
+              - type: string
+              - type: 'null'
+            modules:
+              type: array
+              items:
+                type: string
+            limits:
+              type: object
+              properties: {}
+              required: []
+              additionalProperties: true
+            started_at:
+              anyOf:
+              - type: string
+                format: date-time
+              - type: 'null'
+            finished_at:
+              anyOf:
+              - type: string
+                format: date-time
+              - type: 'null'
+            requests_sent:
+              type: integer
+          required:
+          - number
+          - status
+          - end_reason
+          - modules
+          - limits
+          - started_at
+          - finished_at
+          - requests_sent
+          additionalProperties: false
+        summary:
+          type: object
+          properties:
+            detected:
+              type: integer
+            by_severity:
+              type: object
+              properties:
+                critical:
+                  type: integer
+                high:
+                  type: integer
+                medium:
+                  type: integer
+                low:
+                  type: integer
+                info:
+                  type: integer
+              required:
+              - critical
+              - high
+              - medium
+              - low
+              - info
+              additionalProperties: false
+            new:
+              type: integer
+            resolved_in_this_run:
+              type: integer
+            gateway_mitigable:
+              type: integer
+            code_fixes:
+              type: integer
+            coverage:
+              type: object
+              properties:
+                pass:
+                  type: integer
+                fail:
+                  type: integer
+                skipped:
+                  type: integer
+                error:
+                  type: integer
+              required:
+              - pass
+              - fail
+              - skipped
+              - error
+              additionalProperties: false
+          required:
+          - detected
+          - by_severity
+          - new
+          - resolved_in_this_run
+          - gateway_mitigable
+          - code_fixes
+          - coverage
+          additionalProperties: false
+        findings:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              module:
+                type: string
+              finding_type:
+                type: string
+              rule:
+                anyOf:
+                - type: string
+                - type: 'null'
+              severity:
+                type: string
+                enum:
+                - critical
+                - high
+                - medium
+                - low
+                - info
+              title:
+                type: string
+              status:
+                type: string
+                enum:
+                - new
+                - persistent
+                - regression
+                - resolved
+                - accepted
+              accepted:
+                anyOf:
+                - type: string
+                - type: 'null'
+              operation:
+                anyOf:
+                - type: string
+                - type: 'null'
+              identity:
+                type: string
+              owasp:
+                type: string
+              cwe:
+                anyOf:
+                - type: string
+                - type: 'null'
+              category:
+                type: string
+              recommendation:
+                type: string
+              gateway_mitigation:
+                anyOf:
+                - type: string
+                - type: 'null'
+              new_in_this_run:
+                type: boolean
+              evidence: {}
+            required:
+            - id
+            - module
+            - finding_type
+            - rule
+            - severity
+            - title
+            - status
+            - accepted
+            - operation
+            - identity
+            - owasp
+            - cwe
+            - category
+            - recommendation
+            - gateway_mitigation
+            - new_in_this_run
+            - evidence
+            additionalProperties: false
+        resolved:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              title:
+                type: string
+              severity:
+                type: string
+                enum:
+                - critical
+                - high
+                - medium
+                - low
+                - info
+              finding_type:
+                type: string
+              reason:
+                type: string
+            required:
+            - id
+            - title
+            - severity
+            - finding_type
+            - reason
+            additionalProperties: false
+      required:
+      - generated_at
+      - project
+      - run
+      - summary
+      - findings
+      - resolved
+      additionalProperties: false
+    PackageList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              run:
+                type: integer
+              mitigations:
+                type: array
+                items:
+                  type: string
+              findings:
+                type: integer
+              template_version:
+                type: string
+              sha256:
+                type: string
+              created_at:
+                type: string
+                format: date-time
+            required:
+            - id
+            - run
+            - mitigations
+            - findings
+            - template_version
+            - sha256
+            - created_at
+            additionalProperties: false
+      required:
+      - items
+      additionalProperties: false
+    AdminStats:
+      type: object
+      properties:
+        days:
+          type: integer
+        since:
+          type: string
+          format: date
+        totals:
+          type: object
+          properties:
+            new_users:
+              type: integer
+            deleted_accounts:
+              type: integer
+            projects_created:
+              type: integer
+            runs_started:
+              type: integer
+            runs_cancelled:
+              type: integer
+            runs_failed:
+              type: integer
+          required:
+          - new_users
+          - deleted_accounts
+          - projects_created
+          - runs_started
+          - runs_cancelled
+          - runs_failed
+          additionalProperties: false
+        daily:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+                format: date
+            required:
+            - date
+            additionalProperties: true
+        findings:
+          type: array
+          items:
+            type: object
+            properties:
+              module:
+                type: string
+              owasp:
+                type: string
+              severity:
+                type: string
+                enum:
+                - critical
+                - high
+                - medium
+                - low
+                - info
+              detected:
+                type: integer
+              resolved:
+                type: integer
+              avg_days_to_resolve:
+                anyOf:
+                - type: number
+                - type: 'null'
+              regressions:
+                type: integer
+            required:
+            - module
+            - owasp
+            - severity
+            - detected
+            - resolved
+            - avg_days_to_resolve
+            - regressions
+            additionalProperties: false
+        findings_by_week:
+          type: array
+          items:
+            type: object
+            properties:
+              week:
+                type: string
+                format: date
+              detected:
+                type: integer
+            required:
+            - week
+            - detected
+            additionalProperties: false
+      required:
+      - days
+      - since
+      - totals
+      - daily
+      - findings
+      - findings_by_week
+      additionalProperties: false
+    AuditLog:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              created_at:
+                type: string
+                format: date-time
+              event_type:
+                type: string
+              user_id:
+                anyOf:
+                - type: string
+                  format: uuid
+                - type: 'null'
+              project_id:
+                anyOf:
+                - type: string
+                  format: uuid
+                - type: 'null'
+              ip_block:
+                anyOf:
+                - type: string
+                - type: 'null'
+              path:
+                anyOf:
+                - type: string
+                - type: 'null'
+              detail:
+                type: object
+                properties: {}
+                required: []
+                additionalProperties: true
+            required:
+            - id
+            - created_at
+            - event_type
+            - user_id
+            - project_id
+            - ip_block
+            - path
+            - detail
+            additionalProperties: false
+        next_before_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+      required:
+      - items
+      - next_before_id
+      additionalProperties: false

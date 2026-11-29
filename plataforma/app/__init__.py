@@ -7,6 +7,11 @@ y verificación de propiedad. Contratos y ejecuciones llegan después.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
+import yaml
+
 from flask import Flask, jsonify
 from sqlalchemy import text
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -45,7 +50,7 @@ def create_app(config: Config | None = None) -> Flask:
     init_security_headers(app, config.cors_origins)
     limiter.init_app(app)
 
-    from .routes import accounts, contracts, findings, identities, mfa, projects, reports, runs
+    from .routes import accounts, admin, contracts, findings, identities, mfa, projects, reports, runs
 
     app.register_blueprint(accounts.bp)
     app.register_blueprint(mfa.bp)
@@ -55,12 +60,28 @@ def create_app(config: Config | None = None) -> Flask:
     app.register_blueprint(runs.bp)
     app.register_blueprint(findings.bp)
     app.register_blueprint(reports.bp)
+    app.register_blueprint(admin.bp)
 
     @app.get("/health")
     @limiter.exempt
     def health():
         """Sonda de vida: el proceso responde (no depende de la BD)."""
         return jsonify(status="ok", version=__version__, lab_mode=config.lab_mode)
+
+    contract = (Path(__file__).resolve().parent / "openapi.yaml").read_text(encoding="utf-8")
+    contract_json = json.dumps(yaml.safe_load(contract), ensure_ascii=False)
+
+    @app.get("/openapi.yaml")
+    @limiter.exempt
+    def openapi_document():
+        """El contrato de la API (fase 12): para generar clientes y validar el frontend."""
+        return app.response_class(contract, mimetype="application/yaml")
+
+    @app.get("/openapi.json")
+    @limiter.exempt
+    def openapi_document_json():
+        """El mismo contrato en JSON (para clientes sin un lector de YAML)."""
+        return app.response_class(contract_json, mimetype="application/json")
 
     @app.get("/health/ready")
     @limiter.exempt

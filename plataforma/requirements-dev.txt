@@ -5,3 +5,9 @@ iniconfig==2.3.1
 pluggy==1.7.0
 pytest==9.2.0
 pytest-cov==7.1.0
+# Fase 12: validar las respuestas reales contra docs/plataforma/openapi.yaml en las pruebas.
+attrs==26.1.0
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+referencing==0.37.0
+rpds-py==2026.9.1

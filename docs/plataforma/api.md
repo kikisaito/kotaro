@@ -273,6 +273,17 @@ Un proyecto ajeno responde **404**, igual que uno inexistente.
 - **El paquete** (ADR-019) trae `nginx.conf` (solo las mitigaciones que piden los hallazgos de esa ejecución), `docker-compose.yml` con el gateway y el SIEM (Vector, Loki, Alertmanager), las reglas de alerta del gateway y un `LEEME.md` con lo que cubre y lo que **no** (las fallas de código y cómo corregirlas). Es determinista: la misma ejecución da el mismo `sha256`. Los falsos positivos aceptados no cuentan.
 - **Comprobar el paquete**: cambiar la URL del proyecto a la del gateway, verificarla y repetir la ejecución; los hallazgos de gateway deben quedar `resolved`. Probado con VAmPI en el laboratorio (destino `vampi-gateway:8443`).
 
+## Administración y contrato (fase 12)
+
+| Método y ruta | Respuesta |
+|---|---|
+| `GET /admin/stats?days=30` | 200 métricas anónimas (solo admin con MFA y sesión con el segundo factor; si no, `403 mfa_required`) |
+| `GET /admin/audit-log?limit&before_id&event_type&user_id&since` | 200 `{items, next_before_id}`, con la IP enmascarada; la BD repite la comprobación de admin |
+| `GET /terms` | 200 `{current_version}`, sin sesión |
+| `GET /openapi.yaml`, `GET /openapi.json` | El contrato completo ([`plataforma/app/openapi.yaml`](../../plataforma/app/openapi.yaml)), generado del código |
+
+Además: `GET /me` trae `created_at`; `GET /runs/{n}` trae `created_resources` (`pending`, `deleted`, `failed` y `failed_items` para borrar a mano); `GET /findings/export` exporta a Excel con los filtros de la lista. **Este documento resume; el contrato manda.** La guía de uso está en [`frontend.md`](frontend.md).
+
 ## Diferencias con el laboratorio
 
 La autenticación es la del laboratorio (`hardened/`), con dos mejoras que salieron de las pruebas de esta fase:

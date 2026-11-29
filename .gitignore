@@ -32,3 +32,6 @@ backups/
 # Bloqueos de IP de la respuesta a incidentes: datos operativos, no se versionan.
 nginx/blocklist/*.conf
 pytest-*.log
+
+# Fase 12: salidas de Schemathesis (se regeneran en cada corrida)
+audits/plataforma/schemathesis/

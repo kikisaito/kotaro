@@ -17,7 +17,7 @@ import json
 import time
 
 from flask import Blueprint, Response, current_app, g, jsonify, stream_with_context
-from sqlalchemy import func, insert, select, update
+from sqlalchemy import func, insert, select, text, update
 from sqlalchemy.exc import IntegrityError
 
 from ..db import get_session
@@ -121,7 +121,20 @@ def list_runs(project_id):
 @bp.get("/projects/<uuid:project_id>/runs/<int:number>")
 @require_auth
 def get_run(project_id, number):
-    return jsonify(_out(_run_or_404(_project_or_404(project_id), number)))
+    run = _run_or_404(_project_or_404(project_id), number)
+    out = _out(run)
+    # Lo que el motor creó en la API y no pudo borrar: el usuario debe borrarlo a mano (RN-06).
+    rows = get_session().execute(text(
+        "SELECT status, count(*) AS n FROM platform.created_resources WHERE run_id = :r GROUP BY status"),
+        {"r": run.id}).all()
+    failed = get_session().execute(text(
+        "SELECT cr.location, cr.last_error, o.method, o.normalized_path FROM platform.created_resources cr "
+        "JOIN platform.operations o ON o.id = cr.operation_id WHERE cr.run_id = :r AND cr.status = 'failed' "
+        "ORDER BY cr.location LIMIT 100"), {"r": run.id}).all()
+    out["created_resources"] = {**{s: 0 for s in ("pending", "deleted", "failed")}, **{r.status: r.n for r in rows},
+                                "failed_items": [{"location": f.location, "last_error": f.last_error,
+                                                  "operation": f"{f.method} {f.normalized_path}"} for f in failed]}
+    return jsonify(out)
 
 
 @bp.post("/projects/<uuid:project_id>/runs/<int:number>/cancel")

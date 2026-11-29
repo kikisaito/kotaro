@@ -1,6 +1,7 @@
 """Hallazgos y re-testeo (fase 9; ADR-018; hindama RF-61 a RF-72).
 
     GET  /projects/<id>/findings                       200  lista con filtros (estado, severidad, módulo, operación, identidad)
+    GET  /projects/<id>/findings/export                200  los mismos filtros, en Excel (sin evidencia)
     GET  /projects/<id>/findings/<fid>                 200  detalle: recomendación del catálogo, ocurrencias y eventos
     POST /projects/<id>/findings/<fid>/accept          200  riesgo aceptado o falso positivo, con justificación
     POST /projects/<id>/findings/<fid>/revert          200  deshace la aceptación (vuelve a persistent)
@@ -13,12 +14,13 @@ comprueba que la transición sea válida.
 
 from __future__ import annotations
 
-from flask import Blueprint, g, jsonify, request
+from flask import Blueprint, Response, g, jsonify, request
 from sqlalchemy import text
 
 from ..db import get_session
 from ..errors import ApiError
 from ..models import Project, Run
+from ..reports import workbook
 from ..schemas import FindingAcceptIn
 from ..security.decorators import require_auth
 from ..security.events import record_event
@@ -29,6 +31,7 @@ bp = Blueprint("findings", __name__)
 STATUSES = ("new", "persistent", "regression", "resolved", "accepted")
 SEVERITIES = ("critical", "high", "medium", "low", "info")
 MAX_LIMIT = 200
+EXPORT_LIMIT = 5000
 
 # Consultas estáticas: los filtros opcionales van como parámetros (`:x IS NULL OR ...`), sin armar SQL.
 _SELECT = """
@@ -95,10 +98,8 @@ def _one(session, project: Project, finding_id):
     return row
 
 
-@bp.get("/projects/<uuid:project_id>/findings")
-@require_auth
-def list_findings(project_id):
-    project, session = _project_or_404(project_id), get_session()
+def _filters(project) -> dict:
+    """Los filtros de la lista (también los usa la exportación)."""
     params = {**_NO_FILTERS, "p": project.id, "open": request.args.get("open") == "true"}
     for name, allowed in (("status", STATUSES), ("severity", SEVERITIES)):
         values = [v for v in request.args.get(name, "").split(",") if v]
@@ -109,6 +110,14 @@ def list_findings(project_id):
     for name in ("module", "operation_id", "identity_id"):
         if request.args.get(name):
             params[name] = request.args[name][:100]
+    return params
+
+
+@bp.get("/projects/<uuid:project_id>/findings")
+@require_auth
+def list_findings(project_id):
+    project, session = _project_or_404(project_id), get_session()
+    params = _filters(project)
     try:
         limit = min(MAX_LIMIT, max(1, int(request.args.get("limit", 50))))
         offset = max(0, int(request.args.get("offset", 0)))
@@ -123,10 +132,35 @@ def list_findings(project_id):
     return jsonify({"items": [_out(r) for r in rows], "total": total, "limit": limit, "offset": offset})
 
 
+@bp.get("/projects/<uuid:project_id>/findings/export")
+@require_auth
+def export_findings(project_id):
+    """Los hallazgos filtrados en Excel (hindama A4): sin evidencia, hasta EXPORT_LIMIT filas."""
+    project, session = _project_or_404(project_id), get_session()
+    rows = session.execute(text(_SELECT), {**_filters(project), "limit": EXPORT_LIMIT + 1, "offset": 0}).all()
+    if len(rows) > EXPORT_LIMIT:
+        raise ApiError(422, f"Demasiados hallazgos para exportar (máximo {EXPORT_LIMIT}); filtra más",
+                       code="export_too_large")
+    head = ["Severidad", "Título", "Estado", "Tipo", "Regla", "OWASP", "CWE", "Operación", "Identidad",
+            "Primera ejecución", "Última ejecución", "Ocurrencias", "Detectado", "Resuelto", "Motivo", "Recomendación"]
+    body = [[r.severity, r.title, r.status, r.finding_type, r.rule or "", r.owasp_category, r.cwe,
+             f"{r.op_method} {r.op_path}" if r.op_method else "(API)", r.identity_name, r.first_run, r.last_run,
+             r.occurrences, r.detected_at.isoformat(), r.resolved_at.isoformat() if r.resolved_at else "",
+             r.resolution_reason or r.dismissal_reason or "", r.recommendation] for r in rows]
+    resp = Response(workbook([("Hallazgos", [head] + body)]),
+                    mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    resp.headers["Content-Disposition"] = 'attachment; filename="kotaro-hallazgos.xlsx"'
+    return resp
+
+
 @bp.get("/projects/<uuid:project_id>/findings/<uuid:finding_id>")
 @require_auth
 def get_finding(project_id, finding_id):
     project, session = _project_or_404(project_id), get_session()
+    return jsonify(_detail(session, project, finding_id))
+
+
+def _detail(session, project, finding_id) -> dict:
     out = _out(_one(session, project, finding_id), detail=True)
     occurrences = session.execute(text(
         "SELECT r.number AS run, fo.severity, fo.explanation, fo.evidence, fo.detected_at "
@@ -140,7 +174,7 @@ def get_finding(project_id, finding_id):
                                   "evidence": o.evidence, "detected_at": o.detected_at.isoformat()} for o in occurrences]
     out["events"] = [{"from": e.from_status, "to": e.to_status, "reason": e.reason, "run": e.run, "by_user": e.by_user,
                       "justification": e.justification, "at": e.created_at.isoformat()} for e in events]
-    return jsonify(out)
+    return out
 
 
 def _transition(project_id, finding_id, to_status: str, reason: str, values: dict, justification: str | None):
@@ -160,7 +194,7 @@ def _transition(project_id, finding_id, to_status: str, reason: str, values: dic
     record_event(session, "risk_reverted" if to_status == "persistent" else "risk_accepted", g.current_user.id,
                  project_id=project.id, finding_id=str(finding_id), reason=reason)
     session.commit()
-    return jsonify(_out(_one(session, project, finding_id), detail=True))
+    return jsonify(_detail(session, project, finding_id))
 
 
 @bp.post("/projects/<uuid:project_id>/findings/<uuid:finding_id>/accept")

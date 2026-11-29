@@ -157,7 +157,7 @@ class TestProfile:
         user = make_account()
         body = api.get("/me", token=api.token(user)).get_json()
         assert body["username"] == user.username and body["terms"]["accepted"] is True
-        assert set(body) == {"id", "username", "email", "role", "mfa_enabled", "terms"}
+        assert set(body) == {"id", "username", "email", "role", "mfa_enabled", "created_at", "terms"}
 
     def test_change_email_and_conflict(self, api, make_account):
         a, b = make_account(), make_account()

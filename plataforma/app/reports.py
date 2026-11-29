@@ -180,6 +180,11 @@ def render_xlsx(report: dict) -> bytes:
     sheets = [("Resumen", summary), ("Hallazgos", findings),
               ("Resueltos", [["Título", "Severidad", "Motivo"]] +
                [[x["title"], SEVERITY_ES.get(x["severity"], x["severity"]), x["reason"]] for x in report["resolved"]])]
+    return workbook(sheets)
+
+
+def workbook(sheets: list[tuple[str, list[list]]]) -> bytes:
+    """Un .xlsx mínimo con esas hojas (nombre, filas). Textos como cadenas literales, nunca fórmulas."""
     ct = ('<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
           '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
           '<Default Extension="xml" ContentType="application/xml"/>'

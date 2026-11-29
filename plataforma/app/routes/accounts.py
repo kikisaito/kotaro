@@ -238,6 +238,12 @@ def change_password():
     return "", 204
 
 
+@bp.get("/terms")
+def current_terms():
+    """Versión vigente de los términos de uso, sin sesión (para la pantalla de registro)."""
+    return jsonify(current_version=_config().terms_version)
+
+
 @bp.post("/me/terms")
 @require_auth
 def accept_terms():

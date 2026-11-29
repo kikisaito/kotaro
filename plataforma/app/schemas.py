@@ -96,13 +96,14 @@ class UserOut(BaseModel):
     email: str
     role: str
     mfa_enabled: bool
+    created_at: datetime          # «Miembro desde» (hindama B1)
     terms: TermsOut
 
     @classmethod
     def of(cls, user, current_terms: str) -> "UserOut":
         return cls(
             id=str(user.id), username=user.username, email=user.email, role=user.role,
-            mfa_enabled=user.mfa_enabled,
+            mfa_enabled=user.mfa_enabled, created_at=user.created_at,
             terms=TermsOut(current_version=current_terms, accepted_version=user.terms_version,
                            accepted_at=user.terms_accepted_at,
                            accepted=user.terms_version == current_terms),

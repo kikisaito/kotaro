@@ -168,7 +168,7 @@ jobs:
         run: docker compose --profile test down -v --remove-orphans
 
   platform-lab:
-    name: Plataforma contra el laboratorio (detección, falsos positivos, estabilidad)
+    name: Plataforma contra el laboratorio (validación, contrato, Schemathesis)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     needs: [pytest]
@@ -198,6 +198,14 @@ jobs:
           cat audits/plataforma/validacion.md >> "$GITHUB_STEP_SUMMARY"
           [ "$status" -eq 0 ] || echo "::error title=Validación de la plataforma::no cumple los criterios (ver el resumen)"
           exit "$status"
+
+      # Fase 12: un cliente construido solo del contrato completa el flujo, y Schemathesis
+      # comprueba que ninguna respuesta se sale del contrato (ni 5xx).
+      - name: Cliente generado del contrato
+        run: python3 scripts/plataforma/contract-client.py
+
+      - name: Schemathesis
+        run: bash scripts/plataforma/schemathesis.sh https://localhost:9443
 
       - name: Logs si algo falló
         if: failure()

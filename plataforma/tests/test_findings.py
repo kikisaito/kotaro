@@ -231,3 +231,29 @@ def test_scanner_findings_are_covered_by_the_whole_scan(project, worker_conn, se
         if detect:
             assert (f["status"], f["rule"], f["operation"]["path"]) == ("new", "zap:10021", "/me")
     assert (f["status"], f["resolution_reason"]) == ("resolved", "not_detected")
+
+
+def test_export_findings_to_excel(project, worker_conn, settings):
+    import io
+    import zipfile
+    api, token, pid = project
+    Toggle.rules = ("=cmd|' /C calc'!A0", "b")
+    _cycle(project, worker_conn, settings, "detect")
+    r = api.get(f"/projects/{pid}/findings/export?severity=high", token=token)
+    assert r.status_code == 200 and r.mimetype.endswith("spreadsheetml.sheet")
+    sheet = zipfile.ZipFile(io.BytesIO(r.data)).read("xl/worksheets/sheet1.xml").decode()
+    assert sheet.count("<row ") == 3 and "<f>" not in sheet and "&apos;=cmd" not in sheet and "'=cmd" in sheet
+    _problem(api.get(f"/projects/{pid}/findings/export?status=raro", token=token), 422)
+
+
+def test_run_lists_resources_it_could_not_delete(project, worker_conn, settings):
+    from .test_runs import Probe
+    api, token, pid = project
+    Fake.delete_fail = True
+    r = api.post(f"/projects/{pid}/runs", {"modules": ["authentication"]}, token=token)
+    assert r.status_code == 201
+    _execute(worker_conn, settings, {"authentication": Probe(create=True)})
+    run = api.get(f"/projects/{pid}/runs/1", token=token).get_json()
+    assert run["created_resources"]["failed"] == 1
+    [item] = run["created_resources"]["failed_items"]
+    assert item["location"] == "/items/7" and item["operation"] == "POST /items" and item["last_error"] == "HTTP 500"
