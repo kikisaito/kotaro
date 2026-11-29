@@ -431,6 +431,10 @@ services:
     environment:
       KOTARO_API_URL: http://platform-api:8000
       PUBLIC_ORIGIN: https://localhost:9444
+      # Solo el gateway llega a este contenedor (red interna): su X-Forwarded-For es la IP real.
+      TRUST_PROXY: "1"
+      # Sin :? para no romper los demás servicios con un .env viejo; el frontend no arranca sin ella.
+      SESSION_SECRET: ${PLATFORM_WEB_SESSION_SECRET:-}
     mem_limit: 512m
     pids_limit: 256
     depends_on:
