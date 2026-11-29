@@ -307,7 +307,8 @@ services:
         condition: service_completed_successfully
     # platformegress: salida a internet para verificar la propiedad de las APIs
     # (archivo en /.well-known/). Toda petición saliente pasa por safe_http.
-    networks: [platformnet, platformegress]
+    # platformapi: el BFF del frontend (platform-web) la llama por aquí.
+    networks: [platformnet, platformegress, platformapi]
 
   # Motor de auditoría (ADR-017). Misma imagen, otro proceso y otro rol de BD.
   platform-worker:
@@ -413,12 +414,37 @@ services:
     mem_limit: 1g
     networks: [scannernet]
 
+  # Frontend (repo kotaro-frontend): pantallas y BFF de Next.js, en :9444 por el
+  # gateway. Perfil "web": el CI del backend y un `up` normal no lo necesitan.
+  #   git clone https://github.com/kikisaito/-kotaro-frontend.git ../kotaro-frontend
+  #   docker compose --profile web up -d --build platform-web
+  #   https://localhost:9444/
+  # Solo está en dos redes internas: platformweb (con el gateway) y platformapi (con
+  # la API). No ve la BD ni sale a internet.
+  platform-web:
+    profiles: [web]
+    build:
+      context: ${KOTARO_WEB_DIR:-../kotaro-frontend}
+    image: kotaro-web:dev
+    <<: *hardening
+    restart: unless-stopped
+    environment:
+      KOTARO_API_URL: http://platform-api:8000
+      PUBLIC_ORIGIN: https://localhost:9444
+    mem_limit: 512m
+    pids_limit: 256
+    depends_on:
+      platform-api:
+        condition: service_healthy
+    networks: [platformweb, platformapi]
+
   platform-gateway:
     image: nginxinc/nginx-unprivileged:1.28-alpine
     <<: *hardening
     restart: unless-stopped
     ports:
-      - "127.0.0.1:9443:9443"
+      - "127.0.0.1:9443:9443"   # API (sus herramientas y su contrato)
+      - "127.0.0.1:9444:9444"   # frontend (perfil "web")
     volumes:
       - ./nginx/platform.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/certs:/etc/nginx/certs:ro
@@ -428,7 +454,7 @@ services:
         condition: service_healthy
       vector:
         condition: service_started
-    networks: [platformfront, platformnet, siem]
+    networks: [platformfront, platformnet, platformweb, siem]
     healthcheck:
       test: ["CMD", "curl", "-fsk", "-o", "/dev/null", "https://127.0.0.1:9443/health"]
       interval: 10s
@@ -661,7 +687,11 @@ networks:
   siemui: {}         # solo Grafana: la red con su puerto publicado (127.0.0.1)
   platformnet:
     internal: true   # BD, API y worker de la plataforma
-  platformfront: {}  # solo el gateway de la plataforma (127.0.0.1:9443)
+  platformfront: {}  # solo el gateway de la plataforma (127.0.0.1:9443 y :9444)
+  platformweb:
+    internal: true   # gateway <-> frontend (platform-web)
+  platformapi:
+    internal: true   # frontend (BFF) <-> API de la plataforma; sin la BD
   platformegress: {} # salida de la API de la plataforma hacia las APIs verificadas
   platformtestnet:
     internal: true

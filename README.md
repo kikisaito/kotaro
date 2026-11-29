@@ -52,6 +52,12 @@ curl -k https://localhost:9443/health                # gateway de la plataforma
 docker compose --profile test run --rm --build platform-tests
 ```
 
+**Frontend** (repo aparte, [`kikisaito/-kotaro-frontend`](https://github.com/kikisaito/-kotaro-frontend), clonado en `../kotaro-frontend`): pantallas y BFF de Next.js en el perfil `web`, publicados por el mismo gateway en `https://localhost:9444/`. El BFF llama a la API por la red interna `platformapi`; la API sigue en `:9443` para sus herramientas.
+
+```bash
+docker compose --profile web up -d --build --wait platform-web
+```
+
 Lo construido hasta ahora (la API endurecida y VAmPI) es su **laboratorio de validación**. Para que la plataforma pueda auditarlos (solo en desarrollo):
 
 ```bash
