@@ -46,7 +46,9 @@ log = logging.getLogger("kotaro.engine")
 DEFAULT_RPS = 5.0
 HEARTBEAT_SECONDS = 5.0
 CANCEL_CHECK_SECONDS = 0.5
-RELOGIN_SECONDS = 30.0   # como mucho un re-login cada 30 s por identidad
+RELOGIN_SECONDS = 30.0
+TRANSIENT_LOGIN_STATUSES = {429, 502, 503, 504}           # el login responde, pero frena o no está disponible
+TRANSIENT_LOGIN_REASONS = {"timeout", "connection_error", "dns_error", "tls_error"}   # como mucho un re-login cada 30 s por identidad
 
 
 class RunStop(Exception):
@@ -243,7 +245,14 @@ class RunContext:
                 identity.session = open_session(identity.auth_type, identity.credential, identity.field_name,
                                                 self.client, identity.login)
             except AuthError as exc:
-                self._expire(identity, exc.reason)
+                if exc.status in TRANSIENT_LOGIN_STATUSES or exc.status is None and exc.reason in TRANSIENT_LOGIN_REASONS:
+                    # La API frena el login (su límite, a veces por nuestras propias pruebas) o no
+                    # responde: la credencial no está vencida. Se omite en ESTA ejecución, sin marcarla.
+                    identity.expired = True
+                    log.warning("identity_unavailable", extra={"run_id": str(self.run["id"]), "reason": exc.reason,
+                                                               "status": exc.status})
+                else:
+                    self._expire(identity, exc.reason)
                 raise IdentityExpired(identity.name) from None
         return identity.session
 

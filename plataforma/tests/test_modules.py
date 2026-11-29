@@ -448,3 +448,25 @@ def test_login_that_answers_200_on_failure_is_still_probed(vulnerable):
     ctx, results = run_module(lax, "resource_consumption")
     assert len(attempts) == 12
     assert "resource_consumption.login_no_rate_limit" in types(ctx)
+
+
+def test_mass_assignment_rejection_must_be_caused_by_the_protected_fields(secure):
+    """Un alta rechazada solo es pass si el mismo alta sin campos protegidos se acepta (y no, p. ej., por duplicado)."""
+    original = secure.__call__
+
+    def always_conflict(method, url, headers, body):
+        if method == "POST" and urlsplit(url).path == "/users":
+            return Response(409, {"content-type": "application/json"}, b'{"detail": "ya existe"}', url)
+        return original(method, url, headers, body)
+
+    _, results = run_module(always_conflict, "properties")
+    verdicts = [r.verdict for r in results if "alta" in (r.observed or "")]
+    assert verdicts == ["skipped"]
+
+    def rejects_admin(method, url, headers, body):
+        if method == "POST" and urlsplit(url).path == "/users" and b'"admin"' in (body or b""):
+            return Response(422, {"content-type": "application/json"}, b'{"detail": "campo no permitido"}', url)
+        return original(method, url, headers, body)
+
+    _, results = run_module(rejects_admin, "properties")
+    assert [r.verdict for r in results if "sin ellos" in (r.observed or "")] == ["pass"]

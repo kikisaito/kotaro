@@ -100,22 +100,27 @@ def _protected_echoed(payload, depth: int = 0) -> list[str]:
     return found
 
 
+def _password() -> str:
+    """Una contraseña que pasa las políticas habituales (longitud, mayúsculas, dígitos, símbolos)."""
+    return f"Kotaro-{uuid.uuid4().hex[:12]}-Aa1!"
+
+
 def _example(schema: dict | None, depth: int = 0):
-    """Un valor válido mínimo según el esquema (para el alta)."""
+    """Un valor válido mínimo según el esquema (para el alta). Las cadenas son siempre únicas: con el
+    `example` del contrato, la segunda ejecución chocaría con la primera (un duplicado rechazado no dice nada)."""
     if not isinstance(schema, dict) or depth > 4:
         return "kotaro"
-    if "example" in schema:
-        return schema["example"]
     if "enum" in schema and schema["enum"]:
         return schema["enum"][0]
     t = schema.get("type")
     if t == "object" or "properties" in schema:
-        return {k: _example(v, depth + 1) for k, v in (schema.get("properties") or {}).items()
+        return {k: (_password() if "password" in k.lower() else _example(v, depth + 1))
+                for k, v in (schema.get("properties") or {}).items()
                 if k in (schema.get("required") or schema.get("properties") or {})}
     if t == "array":
         return [_example(schema.get("items"), depth + 1)]
     if t == "integer":
-        return 1
+        return schema.get("example", 1) if isinstance(schema.get("example"), int) else 1
     if t == "number":
         return 1.0
     if t == "boolean":
@@ -163,21 +168,31 @@ class PropertiesModule(Module):
                                      evidence("GET", path, response,
                                               note=f"No declarados: {', '.join(extra)[:200]}"))])
 
-    def _mass_assignment(self, ctx: RunContext, cell: Cell) -> CellResult:
+    def _create(self, ctx: RunContext, cell: Cell, body: dict):
         op = cell.operation
-        schema = next(iter((op.schemas.get("request") or {}).values()), None)
-        base = _example(schema)
-        if not isinstance(base, dict):
-            return CellResult("skipped", "campos protegidos rechazados", "el cuerpo no es un objeto")
-        body = {**base, **{k: v for k, v in PROTECTED.items() if k not in base}}
         raw = json.dumps(body)
         response = ctx.request("POST", op.path, cell.identity, body=raw.encode(),
                                headers={"Content-Type": "application/json", "Accept": "application/json"})
         location = response.headers.get("location")
         if ok(response) and location and location.startswith("/"):
             ctx.track_created(op, location, cell.identity)
+        return response, raw, location
+
+    def _mass_assignment(self, ctx: RunContext, cell: Cell) -> CellResult:
+        op = cell.operation
+        schema = next(iter((op.schemas.get("request") or {}).values()), None)
+        base = _example(schema)
+        if not isinstance(base, dict):
+            return CellResult("skipped", "campos protegidos rechazados", "el cuerpo no es un objeto")
+        response, raw, location = self._create(ctx, cell, {**base, **{k: v for k, v in PROTECTED.items() if k not in base}})
         if not ok(response):
-            return CellResult("pass", "campos protegidos rechazados", f"alta rechazada: {response.status}")
+            # ¿Lo rechazó por los campos protegidos o por otra cosa? El mismo alta, limpia y con valores nuevos.
+            clean, _, _ = self._create(ctx, cell, _example(schema))
+            if ok(clean):
+                return CellResult("pass", "campos protegidos rechazados",
+                                  f"con campos protegidos: {response.status}; sin ellos: {clean.status}")
+            return CellResult("skipped", "campos protegidos rechazados",
+                              f"la API rechaza el alta incluso sin campos protegidos ({clean.status})")
         echoed = _protected_echoed(json_of(response))
         if not echoed and location and location.startswith("/"):
             # Si la respuesta no refleja el objeto, se lee lo creado (Location) para ver qué se guardó.

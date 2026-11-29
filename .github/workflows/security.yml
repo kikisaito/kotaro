@@ -167,6 +167,56 @@ jobs:
         if: always()
         run: docker compose --profile test down -v --remove-orphans
 
+  platform-lab:
+    name: Plataforma contra el laboratorio (detección, falsos positivos, estabilidad)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [pytest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Generar .env y certificado TLS (1 día)
+        run: |
+          python3 scripts/gen-env.py
+          bash nginx/gen-dev-cert.sh 1
+
+      - name: VAmPI (crea la red del laboratorio)
+        run: docker compose -f vulnerable/docker-compose.yml up -d --wait
+
+      - name: API endurecida y plataforma en modo laboratorio
+        run: docker compose -f docker-compose.yml -f docker-compose.lab.yml up -d --build --wait
+
+      # Fase 11: >= 90 % de detección en VAmPI, 0 críticos o altos en la endurecida y
+      # dos ejecuciones seguidas con el mismo resultado y la misma cobertura.
+      - name: Validación
+        run: |
+          set +e
+          python3 scripts/plataforma/validate-lab.py --out audits/plataforma
+          status=$?
+          cat audits/plataforma/validacion.md >> "$GITHUB_STEP_SUMMARY"
+          [ "$status" -eq 0 ] || echo "::error title=Validación de la plataforma::no cumple los criterios (ver el resumen)"
+          exit "$status"
+
+      - name: Logs si algo falló
+        if: failure()
+        run: docker compose -f docker-compose.yml -f docker-compose.lab.yml logs --no-color --tail=150 platform-api platform-worker
+
+      - name: Subir el resultado
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: validacion-plataforma
+          path: audits/plataforma/
+          retention-days: 14
+
+      - name: Apagar
+        if: always()
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.lab.yml down -v --remove-orphans
+          docker compose -f vulnerable/docker-compose.yml down -v
+
   e2e:
     name: Stack completo + Newman, k6, Semgrep y ZAP
     runs-on: ubuntu-latest

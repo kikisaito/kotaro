@@ -23,8 +23,10 @@ services:
     environment: *lab
     networks: [platformnet, platformegress, scannernet, frontend, vampilab]
 
-  # El proxy de los escáneres también necesita llegar a los destinos de laboratorio.
+  # El proxy de los escáneres también necesita llegar a los destinos de laboratorio
+  # (solo con --profile scanners).
   platform-proxy:
+    profiles: [scanners]
     environment: *lab
     networks: [scannernet, platformegress, frontend, vampilab]
 

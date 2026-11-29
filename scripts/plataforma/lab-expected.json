@@ -1,0 +1,34 @@
+{
+  "_comment": "Catálogo de fallas esperadas del laboratorio (fase 11). VAmPI: sus vulnerabilidades documentadas más las de configuración del despliegue. 'covered': lo que Kotaro debe detectar con sus módulos propios; 'out_of_scope': lo que no prueba a propósito, con el motivo. La API endurecida no debe dar ningún hallazgo crítico o alto.",
+  "vampi": {
+    "covered": [
+      {"id": "V01", "finding_type": "authentication.weak_token_secret", "operation": null, "source": "VAmPI: JWT con secreto débil"},
+      {"id": "V02", "finding_type": "authentication.no_auth_required", "operation": "GET /users/v1/_debug", "source": "VAmPI: exposición excesiva de datos (_debug)"},
+      {"id": "V03", "finding_type": "function_access.admin_operation_allowed", "operation": "GET /users/v1/_debug", "source": "VAmPI: _debug sin autorización de admin"},
+      {"id": "V04", "finding_type": "object_access.foreign_resource_read", "operation": "GET /books/v1/{}", "source": "VAmPI: BOLA en libros"},
+      {"id": "V05", "finding_type": "sql_injection.error_based", "operation": "GET /users/v1/{}", "source": "VAmPI: inyección SQL en /users/v1/{username}"},
+      {"id": "V06", "finding_type": "properties.mass_assignment", "operation": "POST /users/v1/register", "source": "VAmPI: mass assignment (admin en el registro)"},
+      {"id": "V07", "finding_type": "resource_consumption.login_no_rate_limit", "operation": null, "source": "VAmPI: sin límite en el login"},
+      {"id": "V08", "finding_type": "resource_consumption.no_rate_limit", "operation": null, "source": "VAmPI: sin límite de peticiones"},
+      {"id": "V09", "finding_type": "resource_consumption.no_body_limit", "operation": null, "source": "VAmPI: sin límite de cuerpo"},
+      {"id": "V10", "finding_type": "configuration.no_tls", "operation": null, "source": "Despliegue: HTTP sin TLS"},
+      {"id": "V11", "finding_type": "configuration.missing_header.csp", "operation": null, "source": "Despliegue: sin CSP"},
+      {"id": "V12", "finding_type": "configuration.missing_header.content_type_options", "operation": null, "source": "Despliegue: sin nosniff"},
+      {"id": "V13", "finding_type": "configuration.missing_header.frame_options", "operation": null, "source": "Despliegue: sin protección de frames"},
+      {"id": "V14", "finding_type": "configuration.server_banner", "operation": null, "source": "Despliegue: banner con versión"}
+    ],
+    "out_of_scope": [
+      {"source": "VAmPI: cambiar el correo o la contraseña de otro usuario (BOLA de escritura)", "reason": "Kotaro nunca modifica datos de otra identidad (object_access.foreign_resource_write no se prueba)"},
+      {"source": "VAmPI: enumeración de usuarios por el mensaje del login", "reason": "Sin tipo en el catálogo todavía"},
+      {"source": "VAmPI: ReDoS en la validación del correo", "reason": "Una prueba de denegación de servicio contra la API del usuario no es aceptable"}
+    ]
+  },
+  "policies": {
+    "GET /": "public", "GET /users/v1": "public", "POST /users/v1/register": "public", "POST /users/v1/login": "public",
+    "GET /books/v1": "public", "GET /users/v1/_debug": "admin_only", "DELETE /users/v1/{username}": "admin_only",
+    "GET /me": "authenticated", "POST /books/v1": "authenticated", "GET /users/v1/{username}": "authenticated",
+    "GET /books/v1/{book_title}": "owner_only", "PUT /users/v1/{username}/email": "owner_only",
+    "PUT /users/v1/{username}/password": "owner_only"
+  },
+  "thresholds": {"detection": 0.9, "hardened_critical_or_high": 0}
+}

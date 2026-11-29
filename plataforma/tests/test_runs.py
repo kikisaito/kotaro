@@ -30,6 +30,7 @@ class Fake(BaseHTTPRequestHandler):
     deletes: list[str] = []
     delete_fail = False
     login_fail = False
+    login_status = 401
     deny_path: str | None = None
 
     def log_message(self, *a):
@@ -58,7 +59,7 @@ class Fake(BaseHTTPRequestHandler):
         self.rfile.read(int(self.headers.get("Content-Length", 0)))
         if self.path == "/login":
             if Fake.login_fail:
-                return self._send(401)
+                return self._send(Fake.login_status)
             Fake.issued += 1
             Fake.valid_token = f"tok-{Fake.issued}-0123456789"
             return self._send(200, {"access_token": Fake.valid_token})
@@ -91,6 +92,7 @@ def fake():
 def _reset_fake():
     Fake.valid_token, Fake.issued, Fake.deletes, Fake.delete_fail, Fake.login_fail = None, 0, [], False, False
     Fake.deny_path = None
+    Fake.login_status = 401
 
 
 @pytest.fixture(autouse=True)
@@ -342,6 +344,18 @@ class TestExecution:
                                {"p": pid}).scalar_one()
         assert status == "active"
         assert _status(api, token, pid) == ("completed", "normal")
+
+    def test_rate_limited_login_skips_but_does_not_expire(self, project, worker_conn, settings, owner_engine):
+        """Un 429 en el login (la API frena, quizá por nuestras propias pruebas) no vence la credencial."""
+        api, token, pid = project
+        Fake.login_fail, Fake.login_status = True, 429
+        _run(api, token, pid, modules=("authentication",))
+        _execute(worker_conn, settings, {"authentication": Probe()})
+        with owner_engine.connect() as c:
+            verdict = c.execute(text("SELECT verdict FROM platform.results WHERE project_id = :p"), {"p": pid}).scalar_one()
+            status = c.execute(text("SELECT status FROM platform.identities WHERE project_id = :p AND auth_type = 'login'"),
+                               {"p": pid}).scalar_one()
+        assert (verdict, status) == ("skipped", "active")
 
     def test_failed_login_expires_the_identity_and_skips_its_cells(self, project, worker_conn, settings, owner_engine):
         api, token, pid = project

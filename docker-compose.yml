@@ -351,7 +351,12 @@ services:
   # responde (dns: 127.0.0.1), así que solo resuelven los nombres de Docker. Su
   # única salida es platform-proxy, que solo deja pasar al host verificado de la
   # ejecución en curso, con un permiso por ejecución que el worker abre y revoca.
+  #
+  # Perfil "scanners" (no arrancan con un `up` normal ni en el CI): ZAP pesa
+  # ~4 GB y Nuclei necesita el volumen de plantillas kotaro-nuclei.
+  #   docker compose --profile scanners up -d
   platform-proxy:
+    profiles: [scanners]
     image: kotaro-platform:dev
     <<: *hardening
     restart: unless-stopped
@@ -372,6 +377,7 @@ services:
     networks: [scannernet, platformegress]
 
   platform-zap:
+    profiles: [scanners]
     image: zaproxy/zap-stable@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af  # 2.17.0
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]
@@ -392,6 +398,7 @@ services:
     networks: [scannernet]
 
   platform-nuclei:
+    profiles: [scanners]
     build: ./plataforma/nuclei
     image: kotaro-nuclei:dev
     <<: *hardening

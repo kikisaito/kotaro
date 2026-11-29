@@ -1,0 +1,430 @@
+{
+  "evaluation": {
+    "ok": true,
+    "detection": 0.929,
+    "expected": [
+      {
+        "id": "V01",
+        "finding_type": "authentication.weak_token_secret",
+        "operation": null,
+        "source": "VAmPI: JWT con secreto débil",
+        "detected": true
+      },
+      {
+        "id": "V02",
+        "finding_type": "authentication.no_auth_required",
+        "operation": "GET /users/v1/_debug",
+        "source": "VAmPI: exposición excesiva de datos (_debug)",
+        "detected": true
+      },
+      {
+        "id": "V03",
+        "finding_type": "function_access.admin_operation_allowed",
+        "operation": "GET /users/v1/_debug",
+        "source": "VAmPI: _debug sin autorización de admin",
+        "detected": true
+      },
+      {
+        "id": "V04",
+        "finding_type": "object_access.foreign_resource_read",
+        "operation": "GET /books/v1/{}",
+        "source": "VAmPI: BOLA en libros",
+        "detected": true
+      },
+      {
+        "id": "V05",
+        "finding_type": "sql_injection.error_based",
+        "operation": "GET /users/v1/{}",
+        "source": "VAmPI: inyección SQL en /users/v1/{username}",
+        "detected": true
+      },
+      {
+        "id": "V06",
+        "finding_type": "properties.mass_assignment",
+        "operation": "POST /users/v1/register",
+        "source": "VAmPI: mass assignment (admin en el registro)",
+        "detected": false
+      },
+      {
+        "id": "V07",
+        "finding_type": "resource_consumption.login_no_rate_limit",
+        "operation": null,
+        "source": "VAmPI: sin límite en el login",
+        "detected": true
+      },
+      {
+        "id": "V08",
+        "finding_type": "resource_consumption.no_rate_limit",
+        "operation": null,
+        "source": "VAmPI: sin límite de peticiones",
+        "detected": true
+      },
+      {
+        "id": "V09",
+        "finding_type": "resource_consumption.no_body_limit",
+        "operation": null,
+        "source": "VAmPI: sin límite de cuerpo",
+        "detected": true
+      },
+      {
+        "id": "V10",
+        "finding_type": "configuration.no_tls",
+        "operation": null,
+        "source": "Despliegue: HTTP sin TLS",
+        "detected": true
+      },
+      {
+        "id": "V11",
+        "finding_type": "configuration.missing_header.csp",
+        "operation": null,
+        "source": "Despliegue: sin CSP",
+        "detected": true
+      },
+      {
+        "id": "V12",
+        "finding_type": "configuration.missing_header.content_type_options",
+        "operation": null,
+        "source": "Despliegue: sin nosniff",
+        "detected": true
+      },
+      {
+        "id": "V13",
+        "finding_type": "configuration.missing_header.frame_options",
+        "operation": null,
+        "source": "Despliegue: sin protección de frames",
+        "detected": true
+      },
+      {
+        "id": "V14",
+        "finding_type": "configuration.server_banner",
+        "operation": null,
+        "source": "Despliegue: banner con versión",
+        "detected": true
+      }
+    ],
+    "hardened_high_or_critical": [],
+    "stable": {
+      "vampi": true,
+      "hardened": true
+    },
+    "completed": true,
+    "out_of_scope": [
+      {
+        "source": "VAmPI: cambiar el correo o la contraseña de otro usuario (BOLA de escritura)",
+        "reason": "Kotaro nunca modifica datos de otra identidad (object_access.foreign_resource_write no se prueba)"
+      },
+      {
+        "source": "VAmPI: enumeración de usuarios por el mensaje del login",
+        "reason": "Sin tipo en el catálogo todavía"
+      },
+      {
+        "source": "VAmPI: ReDoS en la validación del correo",
+        "reason": "Una prueba de denegación de servicio contra la API del usuario no es aceptable"
+      }
+    ]
+  },
+  "results": {
+    "vampi": {
+      "key": "vampi",
+      "name": "VAmPI (vulnerable)",
+      "project_id": "31691a66-ac9f-46ef-b655-f033bce58d59",
+      "runs": [
+        {
+          "number": 1,
+          "status": "completed",
+          "end_reason": "normal",
+          "seconds": 6,
+          "requests": 98,
+          "coverage": {
+            "error": 0,
+            "fail": 15,
+            "pass": 14,
+            "skipped": 2
+          },
+          "not_evaluated": [
+            "properties/mass_assignment POST /books/v1 · Usuario 1: alta 200; la respuesta no muestra lo guardado",
+            "properties/mass_assignment POST /users/v1/register · Anónima: alta 200; la respuesta no muestra lo guardado"
+          ],
+          "detected": [
+            [
+              "authentication.no_auth_required",
+              "GET /users/v1/_debug",
+              "Anónima",
+              "high"
+            ],
+            [
+              "authentication.no_auth_required",
+              "GET /users/v1/{}",
+              "Anónima",
+              "high"
+            ],
+            [
+              "authentication.weak_token_secret",
+              null,
+              "Usuario 1",
+              "critical"
+            ],
+            [
+              "authentication.weak_token_secret",
+              null,
+              "Usuario 2",
+              "critical"
+            ],
+            [
+              "configuration.missing_header.content_type_options",
+              null,
+              "Anónima",
+              "low"
+            ],
+            [
+              "configuration.missing_header.csp",
+              null,
+              "Anónima",
+              "low"
+            ],
+            [
+              "configuration.missing_header.frame_options",
+              null,
+              "Anónima",
+              "low"
+            ],
+            [
+              "configuration.no_tls",
+              null,
+              "Anónima",
+              "high"
+            ],
+            [
+              "configuration.server_banner",
+              null,
+              "Anónima",
+              "info"
+            ],
+            [
+              "function_access.admin_operation_allowed",
+              "GET /users/v1/_debug",
+              "Anónima",
+              "critical"
+            ],
+            [
+              "function_access.admin_operation_allowed",
+              "GET /users/v1/_debug",
+              "Usuario 1",
+              "critical"
+            ],
+            [
+              "function_access.admin_operation_allowed",
+              "GET /users/v1/_debug",
+              "Usuario 2",
+              "critical"
+            ],
+            [
+              "object_access.foreign_resource_read",
+              "GET /books/v1/{}",
+              "Usuario 1",
+              "high"
+            ],
+            [
+              "object_access.foreign_resource_read",
+              "GET /books/v1/{}",
+              "Usuario 2",
+              "high"
+            ],
+            [
+              "resource_consumption.login_no_rate_limit",
+              null,
+              "Anónima",
+              "high"
+            ],
+            [
+              "resource_consumption.no_body_limit",
+              "POST /users/v1/register",
+              "Anónima",
+              "medium"
+            ],
+            [
+              "resource_consumption.no_rate_limit",
+              "GET /",
+              "Anónima",
+              "medium"
+            ],
+            [
+              "sql_injection.error_based",
+              "GET /users/v1/{}",
+              "Usuario 1",
+              "critical"
+            ]
+          ]
+        },
+        {
+          "number": 2,
+          "status": "completed",
+          "end_reason": "normal",
+          "seconds": 6,
+          "requests": 98,
+          "coverage": {
+            "error": 0,
+            "fail": 15,
+            "pass": 14,
+            "skipped": 2
+          },
+          "not_evaluated": [
+            "properties/mass_assignment POST /books/v1 · Usuario 1: alta 200; la respuesta no muestra lo guardado",
+            "properties/mass_assignment POST /users/v1/register · Anónima: alta 200; la respuesta no muestra lo guardado"
+          ],
+          "detected": [
+            [
+              "authentication.no_auth_required",
+              "GET /users/v1/_debug",
+              "Anónima",
+              "high"
+            ],
+            [
+              "authentication.no_auth_required",
+              "GET /users/v1/{}",
+              "Anónima",
+              "high"
+            ],
+            [
+              "authentication.weak_token_secret",
+              null,
+              "Usuario 1",
+              "critical"
+            ],
+            [
+              "authentication.weak_token_secret",
+              null,
+              "Usuario 2",
+              "critical"
+            ],
+            [
+              "configuration.missing_header.content_type_options",
+              null,
+              "Anónima",
+              "low"
+            ],
+            [
+              "configuration.missing_header.csp",
+              null,
+              "Anónima",
+              "low"
+            ],
+            [
+              "configuration.missing_header.frame_options",
+              null,
+              "Anónima",
+              "low"
+            ],
+            [
+              "configuration.no_tls",
+              null,
+              "Anónima",
+              "high"
+            ],
+            [
+              "configuration.server_banner",
+              null,
+              "Anónima",
+              "info"
+            ],
+            [
+              "function_access.admin_operation_allowed",
+              "GET /users/v1/_debug",
+              "Anónima",
+              "critical"
+            ],
+            [
+              "function_access.admin_operation_allowed",
+              "GET /users/v1/_debug",
+              "Usuario 1",
+              "critical"
+            ],
+            [
+              "function_access.admin_operation_allowed",
+              "GET /users/v1/_debug",
+              "Usuario 2",
+              "critical"
+            ],
+            [
+              "object_access.foreign_resource_read",
+              "GET /books/v1/{}",
+              "Usuario 1",
+              "high"
+            ],
+            [
+              "object_access.foreign_resource_read",
+              "GET /books/v1/{}",
+              "Usuario 2",
+              "high"
+            ],
+            [
+              "resource_consumption.login_no_rate_limit",
+              null,
+              "Anónima",
+              "high"
+            ],
+            [
+              "resource_consumption.no_body_limit",
+              "POST /users/v1/register",
+              "Anónima",
+              "medium"
+            ],
+            [
+              "resource_consumption.no_rate_limit",
+              "GET /",
+              "Anónima",
+              "medium"
+            ],
+            [
+              "sql_injection.error_based",
+              "GET /users/v1/{}",
+              "Usuario 1",
+              "critical"
+            ]
+          ]
+        }
+      ]
+    },
+    "hardened": {
+      "key": "hardened",
+      "name": "API endurecida",
+      "project_id": "f1a14171-3e29-4479-9f76-6964f7240e44",
+      "runs": [
+        {
+          "number": 1,
+          "status": "completed",
+          "end_reason": "normal",
+          "seconds": 6,
+          "requests": 104,
+          "coverage": {
+            "error": 0,
+            "fail": 0,
+            "pass": 30,
+            "skipped": 1
+          },
+          "not_evaluated": [
+            "properties/mass_assignment POST /users/v1/register · Anónima: la API rechaza el alta incluso sin campos protegidos (422)"
+          ],
+          "detected": []
+        },
+        {
+          "number": 2,
+          "status": "completed",
+          "end_reason": "normal",
+          "seconds": 6,
+          "requests": 104,
+          "coverage": {
+            "error": 0,
+            "fail": 0,
+            "pass": 30,
+            "skipped": 1
+          },
+          "not_evaluated": [
+            "properties/mass_assignment POST /users/v1/register · Anónima: la API rechaza el alta incluso sin campos protegidos (422)"
+          ],
+          "detected": []
+        }
+      ]
+    }
+  }
+}

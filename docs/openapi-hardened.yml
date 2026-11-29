@@ -1,0 +1,621 @@
+# Contrato de la API endurecida (generado; no editar a mano).
+# python scripts/plataforma/gen-openapi-hardened.py
+openapi: 3.0.1
+info:
+  title: kotaro · API endurecida
+  version: '1.0'
+  description: Las rutas de VAmPI, corregidas (ver hardened/). Generado por scripts/plataforma/gen-openapi-hardened.py.
+servers:
+- url: https://localhost:8443
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      x-bearerInfoFunc: models.user_model.User.decode_auth_token
+paths:
+  /users/v1:
+    get:
+      tags:
+      - users
+      summary: Retrieves all users
+      description: Displays all users with basic information
+      operationId: api_views.users.get_all_users
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  users:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        username:
+                          type: string
+                  page:
+                    type: integer
+                  size:
+                    type: integer
+                  total:
+                    type: integer
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+      - name: size
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+  /users/v1/register:
+    post:
+      tags:
+      - users
+      summary: Register new user
+      description: Register new user
+      operationId: api_views.users.register_user
+      requestBody:
+        description: Username of the user
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                  example: name1
+                password:
+                  type: string
+                  example: pass1
+                email:
+                  type: string
+                  example: user@tempmail.com
+        required: true
+      responses:
+        '200':
+          description: Successfully created user
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Successfully registered. Login to receive an auth token.
+                  status:
+                    type: string
+                    enum:
+                    - success
+                    - fail
+                    example: success
+        '400':
+          description: Invalid request
+          content: {}
+  /users/v1/login:
+    post:
+      tags:
+      - users
+      summary: Login to VAmPI
+      description: Login to VAmPI
+      operationId: api_views.users.login_user
+      requestBody:
+        description: Username of the user
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                  example: name1
+                password:
+                  type: string
+                  example: pass1
+        required: true
+      responses:
+        '200':
+          description: Sucessfully logged in user
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  auth_token:
+                    type: string
+                    example: eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJleHAiOjE2NzAxNjA2MTcsImlhdCI6MTY3MDE2MDU1Nywic3ViIjoiSm9obi5Eb2UifQ.n17N4AxTbL4_z65-NR46meoytauPDjImUxrLiUMSTQw
+                  message:
+                    type: string
+                    example: Successfully logged in.
+                  status:
+                    type: string
+                    enum:
+                    - success
+                    - fail
+                    example: success
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - fail
+                    example: fail
+                  message:
+                    type: string
+                    example: Password is not correct for the given username.
+  /me:
+    get:
+      security:
+      - bearerAuth: []
+      tags:
+      - users
+      summary: Retrieves currently logged in user
+      description: Displays information about the currently authenticated user
+      operationId: api_views.users.me
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      username:
+                        type: string
+                      email:
+                        type: string
+                      admin:
+                        type: boolean
+                      role:
+                        type: string
+                      mfa_enabled:
+                        type: boolean
+                  status:
+                    type: string
+        '401':
+          description: Unauthorized access due to expired, invalid, or missing token
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: fail
+                  message:
+                    type: string
+                    enum:
+                    - Signature expired. Please log in again.
+                    - Invalid token. Please log in again.
+  /users/v1/{username}:
+    get:
+      tags:
+      - users
+      summary: Retrieves user by username
+      description: Displays user by username
+      operationId: api_views.users.get_by_username
+      parameters:
+      - name: username
+        in: path
+        description: retrieve username data
+        required: true
+        schema:
+          type: string
+          example: name1
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  username:
+                    type: string
+                  email:
+                    type: string
+                  admin:
+                    type: boolean
+                  role:
+                    type: string
+                  mfa_enabled:
+                    type: boolean
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - fail
+                    example: fail
+                  message:
+                    type: string
+                    example: User not found
+      security:
+      - bearerAuth: []
+    delete:
+      security:
+      - bearerAuth: []
+      tags:
+      - users
+      summary: Deletes user by username (Only Admins)
+      description: Deletes user by username (Only Admins)
+      operationId: api_views.users.delete_user
+      parameters:
+      - name: username
+        in: path
+        description: Delete username
+        required: true
+        schema:
+          type: string
+          example: name1
+      responses:
+        '200':
+          description: Successfully deleted user
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: User deleted.
+                  status:
+                    type: string
+                    enum:
+                    - success
+                    - fail
+                    example: success
+        '401':
+          description: User not authorized
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: fail
+                    enum:
+                    - fail
+                  message:
+                    type: string
+                    example: Only Admins may delete users!
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: fail
+                    enum:
+                    - fail
+                  message:
+                    type: string
+                    example: User not found!
+  /users/v1/{username}/email:
+    put:
+      security:
+      - bearerAuth: []
+      tags:
+      - users
+      summary: Update users email
+      description: Update a single users email
+      operationId: api_views.users.update_email
+      parameters:
+      - name: username
+        in: path
+        description: username to update email
+        required: true
+        schema:
+          type: string
+          example: name1
+      requestBody:
+        description: field to update
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  example: mail3@mail.com
+        required: true
+      responses:
+        '204':
+          description: Successfully updated user email
+          content: {}
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - fail
+                    example: fail
+                  message:
+                    type: string
+                    example: Please Provide a valid email address.
+        '401':
+          description: User not authorized
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - fail
+                    example: fail
+                  message:
+                    type: string
+                    example: Invalid token. Please log in again.
+  /users/v1/{username}/password:
+    put:
+      security:
+      - bearerAuth: []
+      tags:
+      - users
+      summary: Update users password
+      description: Update users password
+      operationId: api_views.users.update_password
+      parameters:
+      - name: username
+        in: path
+        description: username to update password
+        required: true
+        schema:
+          type: string
+          example: name1
+      requestBody:
+        description: field to update
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password:
+                  type: string
+                  example: pass4
+        required: true
+      responses:
+        '204':
+          description: Successfully updated users password
+          content: {}
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - fail
+                    example: fail
+                  message:
+                    type: string
+                    example: Malformed Data
+        '401':
+          description: User not authorized
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - fail
+                    example: fail
+                  message:
+                    type: string
+                    example: Invalid token. Please log in again.
+  /books/v1:
+    get:
+      tags:
+      - books
+      summary: Retrieves all books
+      description: Retrieves all books
+      operationId: api_views.books.get_all_books
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  Books:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        book_title:
+                          type: string
+                        user:
+                          type: string
+                  page:
+                    type: integer
+                  size:
+                    type: integer
+                  total:
+                    type: integer
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+      - name: size
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+    post:
+      security:
+      - bearerAuth: []
+      tags:
+      - books
+      summary: Add new book
+      description: Add new book
+      operationId: api_views.books.add_new_book
+      requestBody:
+        description: Add new book with title and secret content only available to
+          the user who added it.
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                book_title:
+                  type: string
+                  example: book99
+                secret:
+                  type: string
+                  example: pass1secret
+        required: true
+      responses:
+        '200':
+          description: Successfully added a book
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Book has been added.
+                  status:
+                    type: string
+                    enum:
+                    - success
+                    - fail
+                    example: success
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - fail
+                    example: fail
+                  message:
+                    type: string
+                    example: Book Already exists!
+        '401':
+          description: User not authorized
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - fail
+                    example: fail
+                  message:
+                    type: string
+                    example: Invalid token. Please log in again.
+  /books/v1/{book_title}:
+    get:
+      security:
+      - bearerAuth: []
+      tags:
+      - books
+      summary: Retrieves book by title along with secret
+      description: Retrieves book by title along with secret. Only the owner may retrieve
+        it
+      operationId: api_views.books.get_by_title
+      parameters:
+      - name: book_title
+        in: path
+        description: retrieve book data
+        required: true
+        schema:
+          type: string
+          example: bookTitle77
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  book_title:
+                    type: string
+                  owner:
+                    type: string
+                  secret:
+                    type: string
+        '401':
+          description: User not authorized
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - fail
+                    example: fail
+                  message:
+                    type: string
+                    example: Invalid token. Please log in again.
+        '404':
+          description: Book not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - fail
+                    example: fail
+                  message:
+                    type: string
+                    example: Book not found!
