@@ -432,3 +432,19 @@ def test_every_emitted_finding_type_is_in_the_catalog():
     for f in (root / "app/engine/modules").glob("*.py"):
         emitted |= set(re.findall(r'"((?:%s)\.[a-z_.]+)"' % "|".join(MODULES), f.read_text("utf-8")))
     assert emitted and emitted <= catalog, emitted - catalog
+
+
+def test_login_that_answers_200_on_failure_is_still_probed(vulnerable):
+    """VAmPI responde 200 {"status": "fail"} a un login fallido: hay que seguir intentando, no parar al primero."""
+    original = vulnerable.__call__
+    attempts = []
+
+    def lax(method, url, headers, body):
+        if method == "POST" and urlsplit(url).path == "/login" and b"kotaro-probe-" in (body or b""):
+            attempts.append(1)
+            return Response(200, {"content-type": "application/json"}, b'{"status": "fail"}', url)
+        return original(method, url, headers, body)
+
+    ctx, results = run_module(lax, "resource_consumption")
+    assert len(attempts) == 12
+    assert "resource_consumption.login_no_rate_limit" in types(ctx)

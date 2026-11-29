@@ -6,7 +6,9 @@
 #   docker compose -f vulnerable/docker-compose.yml up -d          # VAmPI primero (crea su red)
 #   docker compose -f docker-compose.yml -f docker-compose.lab.yml up -d --build --wait
 #
-# Destinos permitidos (KOTARO_LAB_TARGETS): exactamente estos host:puerto. La
+# Destinos permitidos (KOTARO_LAB_TARGETS): exactamente estos host:puerto.
+# vampi-gateway:8443 es el paquete de protección de la fase 10 desplegado delante
+# de VAmPI (ver docs/plataforma/api.md, "Comprobar el paquete"). La
 # guardia SSRF sigue bloqueando cualquier otra dirección privada, y la
 # plataforma se niega a arrancar en modo laboratorio con KOTARO_ENV=production.
 services:
@@ -14,7 +16,7 @@ services:
     environment: &lab
       KOTARO_ENV: development
       KOTARO_LAB_MODE: "1"
-      KOTARO_LAB_TARGETS: vampi-vulnerable:5000,nginx:8443
+      KOTARO_LAB_TARGETS: vampi-vulnerable:5000,nginx:8443,vampi-gateway:8443
     networks: [platformnet, platformegress, frontend, vampilab]
 
   platform-worker:

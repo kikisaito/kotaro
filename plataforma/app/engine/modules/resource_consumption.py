@@ -20,7 +20,7 @@ import uuid
 from ..runner import Cell, CellResult, Module, RunContext
 from ._util import detection, evidence, json_of, ok, path_params
 
-BURST = 30
+BURST = 40
 LOGIN_ATTEMPTS = 12
 PAGE_PARAMS = ("limit", "size", "per_page", "page_size", "pageSize", "count", "max", "top", "first")
 
@@ -38,6 +38,7 @@ def _login_op(ctx: RunContext):
 class ResourceConsumptionModule(Module):
     name = "resource_consumption"
     risky = True
+    runs_last = True     # el login con fallos puede activar el límite de la API para el auditor
 
     def plan(self, ctx: RunContext):
         anonymous = ctx.anonymous()
@@ -63,33 +64,37 @@ class ResourceConsumptionModule(Module):
 
     def _burst(self, ctx: RunContext, cell: Cell) -> CellResult:
         path = cell.operation.path if cell.operation else "/"
-        last = None
-        for i in range(BURST):
-            last = ctx.request("GET", path, cell.identity, headers={"Accept": "application/json"})
-            if last.status == 429:
-                return CellResult("pass", "429 ante una ráfaga", f"429 tras {i + 1} peticiones")
-        rate = f"{ctx.limits.rps:g} por segundo"
+        started = ctx._clock()
+        responses = ctx.burst("GET", path, BURST, headers={"Accept": "application/json"}, workers=8)
+        seconds = max(ctx._clock() - started, 1e-3)
+        limited = [i for i, r in enumerate(responses) if r.status == 429]
+        if limited:
+            return CellResult("pass", "429 ante una ráfaga", f"429 tras {limited[0] + 1} peticiones")
+        rate = f"{BURST / seconds:.0f} por segundo"
         return CellResult("fail", "429 ante una ráfaga", f"{BURST} peticiones a {rate} sin 429",
                           [detection("resource_consumption.no_rate_limit", "medium",
                                      f"{BURST} peticiones seguidas a GET {path} ({rate}) sin ningún 429",
-                                     evidence("GET", path, last, note=f"{BURST} peticiones a {rate}. Un límite por encima "
-                                                                         "de ese ritmo no se observa: súbelo (máx. 20) para afinar"))])
+                                     evidence("GET", path, responses[-1],
+                                              note=f"{BURST} peticiones en {seconds:.1f} s ({rate}; máximo de la "
+                                                   f"ejecución: {ctx.limits.rps:g}/s). Un límite por encima de ese "
+                                                   "ritmo no se observa"))])
 
     def _login(self, ctx: RunContext, cell: Cell) -> CellResult:
         method, path = cell.data["login"]
         user = f"kotaro-probe-{uuid.uuid4().hex[:8]}"   # un usuario inventado: no se bloquea a nadie real
         body = json.dumps({"username": user, "email": f"{user}@example.com", "password": "Incorrecta-123!"})
-        last = None
-        for i in range(LOGIN_ATTEMPTS):
+        last, sent = None, 0
+        for _ in range(LOGIN_ATTEMPTS):
             last = ctx.request(method, path, cell.identity, body=body.encode(),
                                headers={"Content-Type": "application/json", "Accept": "application/json"})
-            if last.status == 429 or ok(last):
-                break
-        if last is not None and last.status == 429:
-            return CellResult("pass", "freno a los intentos fallidos", f"429 tras {i + 1} intentos")
-        return CellResult("fail", "freno a los intentos fallidos", f"{LOGIN_ATTEMPTS} intentos sin freno",
+            sent += 1
+            # Algunas APIs responden 200 a un login fallido ({"status": "fail"}): solo cuenta como freno
+            # un 429 (límite) o un 423 (bloqueo). El usuario es inventado: nunca entra.
+            if last.status in (429, 423):
+                return CellResult("pass", "freno a los intentos fallidos", f"{last.status} tras {sent} intentos")
+        return CellResult("fail", "freno a los intentos fallidos", f"{sent} intentos sin freno",
                           [detection("resource_consumption.login_no_rate_limit", "high",
-                                     f"El login ({method} {path}) acepta {LOGIN_ATTEMPTS} intentos fallidos sin freno",
+                                     f"El login ({method} {path}) acepta {sent} intentos fallidos sin freno",
                                      evidence(method, path, last, request_body=body))])
 
     def _body(self, ctx: RunContext, cell: Cell) -> CellResult:

@@ -247,6 +247,31 @@ Un proyecto ajeno responde **404**, igual que uno inexistente.
 - **Cierres automáticos**: al borrar una identidad (`identity_deleted`) y al importar un contrato que retira una operación (`operation_retired`).
 - **Proyecto concluido** (`summary.concluded` de `GET /projects/{id}`): al menos una ejecución completada y ningún hallazgo abierto. **Repetir** una ejecución: `POST /runs/{n}/repeat` (fase 6).
 
+## Reportes y paquete de protección (fase 10)
+
+| Método y ruta | Cuerpo | Respuesta |
+|---|---|---|
+| `GET /projects/{id}/runs/{n}/report?format=json` | — | 200 `Report` (solo de una ejecución terminada; si no, `run_not_finished`) |
+| `GET /projects/{id}/runs/{n}/report?format=html` | — | 200 `text/html` imprimible, con su propia CSP (sin scripts; solo su hoja de estilo, por hash) |
+| `GET /projects/{id}/runs/{n}/report?format=xlsx` | — | 200 Excel: Resumen, Hallazgos y Resueltos (sin fórmulas; los textos que empiezan por `= + - @` se neutralizan) |
+| `POST /projects/{id}/runs/{n}/protection-package` | — | 201 `application/zip` con `X-Package-SHA256`; solo de una ejecución `completed` (`run_not_completed`) |
+| `GET /projects/{id}/protection-packages` | — | 200 `{items: [{id, run, mitigations, findings, template_version, sha256, created_at}]}` |
+
+```json
+// Report (resumido)
+{"generated_at": "…", "project": {"id": "…", "name": "…", "base_url": "…", "is_lab": false},
+ "run": {"number": 2, "status": "completed", "modules": ["configuration"], "requests_sent": 40, "…": "…"},
+ "summary": {"detected": 9, "new": 2, "resolved_in_this_run": 1, "gateway_mitigable": 8, "code_fixes": 1,
+             "by_severity": {"critical": 1, "high": 2, "medium": 2, "low": 3, "info": 1},
+             "coverage": {"pass": 4, "fail": 7, "skipped": 0, "error": 0}},
+ "findings": [{"title": "…", "severity": "…", "status": "…", "recommendation": "…", "gateway_mitigation": "hsts",
+               "new_in_this_run": true, "evidence": {"…": "…"}}],
+ "resolved": [{"title": "…", "reason": "not_detected"}]}
+```
+
+- **El paquete** (ADR-019) trae `nginx.conf` (solo las mitigaciones que piden los hallazgos de esa ejecución), `docker-compose.yml` con el gateway y el SIEM (Vector, Loki, Alertmanager), las reglas de alerta del gateway y un `LEEME.md` con lo que cubre y lo que **no** (las fallas de código y cómo corregirlas). Es determinista: la misma ejecución da el mismo `sha256`. Los falsos positivos aceptados no cuentan.
+- **Comprobar el paquete**: cambiar la URL del proyecto a la del gateway, verificarla y repetir la ejecución; los hallazgos de gateway deben quedar `resolved`. Probado con VAmPI en el laboratorio (destino `vampi-gateway:8443`).
+
 ## Diferencias con el laboratorio
 
 La autenticación es la del laboratorio (`hardened/`), con dos mejoras que salieron de las pruebas de esta fase:

@@ -18,6 +18,12 @@ Después de auditar, el usuario necesita saber cómo corregir. Parte de los hall
 - El paquete se genera con plantillas, nunca con texto del usuario interpolado sin validar: los valores (host, rutas) se validan con las mismas reglas que el proyecto.
 - Se guarda su `sha256` y la ejecución de la que salió, para saber qué versión tiene cada usuario.
 
+## Implementación (fase 10)
+- `app/protection.py`: plantillas en código, con el destino validado otra vez (host, puerto, ruta) y las rutas de login con una expresión estricta; el nombre del proyecto solo aparece en comentarios, saneado. El `.zip` es determinista.
+- Nueve mitigaciones del catálogo: `security_headers`, `hsts` (también al activar `tls_only`), `tls_only`, `hide_server_info`, `cors_restrict`, `generic_errors`, `body_size_limit`, `rate_limit_global` (10 r/s, ráfaga 10) y `rate_limit_route` (login: 30/min, ráfaga 5).
+- **Probado**: el paquete generado para VAmPI pasa `nginx -t`; desplegado delante de VAmPI y con el mismo proyecto apuntando a él, la ejecución siguiente deja `resolved` los 8 hallazgos de gateway y `persistent` el de código (secreto JWT débil).
+- La prueba encontró dos fallos del motor, corregidos: el login con fallos se detenía en el primer 200 (VAmPI responde 200 a un login fallido) y la ráfaga en serie no superaba ~10 r/s por la latencia (ahora va en paralelo, sin pasar del `rps` de la ejecución). Además, `resource_consumption` corre al final: agotar el límite de login de la API antes de tiempo dejaba sin sesión a las identidades.
+
 ## Consecuencias
 
 - La responsabilidad de desplegar es del usuario; Kotaro no opera infraestructura de terceros.

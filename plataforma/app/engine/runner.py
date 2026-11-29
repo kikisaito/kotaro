@@ -24,8 +24,10 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable
 
@@ -128,6 +130,7 @@ class Module:
 
     name: str = ""
     risky: bool = False               # riesgo medio/alto: exige confirmación (RF-46)
+    runs_last: bool = False           # carga la API (límites, bloqueos): va después de los demás módulos
 
     def requirements(self, ctx: "RunContext") -> str | None:
         """Motivo por el que no se puede ejecutar (RF-45), o None."""
@@ -161,6 +164,7 @@ class RunContext:
         self.created: dict[uuid.UUID, Identity] = {}
         self.detections: list[dict] = []
         self.internal = InternalClient(settings.internal_services)
+        self._throttle_lock = threading.Lock()
 
     # Base de datos ---------------------------------------------------------------------------
     def execute(self, sql: str, params: dict | None = None):
@@ -199,12 +203,14 @@ class RunContext:
             {"q": self.requests_sent, "c": self.cells_evaluated, "m": current_module, "r": self.run["id"]})
 
     def _throttle(self) -> None:
-        if self.requests_sent >= self.limits.max_requests:
-            raise RunStop("completed", "limit_reached")
-        now = self._clock()
-        if self._next_slot > now:
-            self._sleep(self._next_slot - now)
-        self._next_slot = max(self._next_slot, now) + 1.0 / self.limits.rps
+        with self._throttle_lock:
+            if self.requests_sent >= self.limits.max_requests:
+                raise RunStop("completed", "limit_reached")
+            now = self._clock()
+            wait = self._next_slot - now
+            self._next_slot = max(self._next_slot, now) + 1.0 / self.limits.rps
+        if wait > 0:
+            self._sleep(wait)
 
     # Peticiones -------------------------------------------------------------------------------
     def url(self, path: str) -> str:
@@ -261,10 +267,32 @@ class RunContext:
             response = self._send(method, path, session, headers, body, max_bytes, follow_redirects)
         return response
 
+    def burst(self, method: str, path: str, count: int, *, headers: dict | None = None, workers: int = 4) -> list[Response]:
+        """`count` peticiones sin identidad en paralelo, al ritmo de la ejecución (rps) y no más.
+
+        En serie, la latencia (un TLS por petición) deja el ritmo real muy por debajo del permitido
+        y un límite de 10 r/s nunca se vería. La cancelación se comprueba antes de empezar y la
+        ráfaga dura como mucho count / rps segundos.
+        """
+        self.checkpoint()
+
+        def one(_):
+            self._throttle()
+            with self._throttle_lock:
+                self.requests_sent += 1
+            return self.client.request(method, self.url(path), headers=Session().apply(headers), max_bytes=16 * 1024,
+                                       follow_redirects=False)
+
+        with ThreadPoolExecutor(max_workers=max(1, min(workers, 8))) as pool:
+            responses = list(pool.map(one, range(count)))
+        self.checkpoint()
+        return responses
+
     def _send(self, method, path, session, headers, body, max_bytes, follow_redirects) -> Response:
         self.checkpoint()
         self._throttle()
-        self.requests_sent += 1
+        with self._throttle_lock:
+            self.requests_sent += 1
         return self.client.request(method, self.url(path), headers=session.apply(headers), body=body,
                                    max_bytes=max_bytes, follow_redirects=follow_redirects)
 
@@ -400,6 +428,8 @@ class Runner:
             self._reverify(ctx)
             self._load(ctx)
             modules = [self.modules[m] for m in run["config"].get("modules", []) if m in self.modules]
+            # Los que cargan la API (y pueden agotar sus límites de login) van al final.
+            modules.sort(key=lambda m: m.runs_last)
             plan: list[tuple[Module, list[Cell]]] = []
             for module in modules:
                 problem = module.requirements(ctx)
