@@ -159,6 +159,8 @@ Cada fase termina con sus pruebas en verde, el CI en verde y su commit. ✅ = cr
 | ~~**12. Contrato y traspaso al frontend**~~ ✅ | Contrato OpenAPI 3.1 **generado del código** (entradas desde los modelos Pydantic) y servido en `/openapi.yaml`, guía para el frontend ([`frontend.md`](docs/plataforma/frontend.md)), revisión de los pendientes de hindama (estadísticas y bitácora del admin, exportar a Excel, términos públicos, «miembro desde», recursos sin borrar), panel del admin con la bitácora leída por una función que repite la comprobación en la BD (migración 0010) | **Hecho**: las 59 operaciones del contrato = las de Flask, y un flujo valida la respuesta real de cada una; Schemathesis: 2 733 casos, 0 fallos (encontró los errores del gateway con el tipo equivocado en rutas `.json`, corregido); un cliente construido solo del contrato completa el flujo entero contra el laboratorio. La validación encontró dos respuestas que no cumplían su contrato (`acceptFinding`/`revertFinding`), corregidas |
 | **13. Frontend** | Fuera de este plan: empieza con el contrato de la fase 12 | — |
 
+**Estrés y escenarios inesperados** (después de la fase 12): seis fallos encontrados y corregidos, entre ellos uno que tumbaba la API entera con 12 conexiones SSE y falsos positivos críticos ante APIs que responden 200 a todo. Detalle en [`docs/plataforma/estres.md`](docs/plataforma/estres.md).
+
 La seguridad de la plataforma (el SIEM, las reglas de alerta nuevas como "bloqueo por destino no permitido" o "abuso de la plataforma", la retención, los respaldos de la BD nueva y los playbooks) se agrega en cada fase, no al final.
 
 ## 8. Riesgos del proyecto

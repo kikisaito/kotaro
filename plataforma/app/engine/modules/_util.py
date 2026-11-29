@@ -60,7 +60,7 @@ def evidence(method: str, path: str, response: Response | None, *, request_heade
 def json_of(response: Response) -> Any:
     try:
         return json.loads(response.body or b"null")
-    except ValueError:
+    except (ValueError, RecursionError):   # un JSON anidado miles de niveles es una respuesta hostil, no un dato
         return None
 
 
@@ -119,3 +119,41 @@ def match_operation(ctx, method: str, url_or_path: str):
 
 SEVERITY_MAP = {"critical": "critical", "high": "high", "medium": "medium", "low": "low",
                 "informational": "info", "info": "info", "unknown": "info"}
+
+
+def control_path(op_path: str) -> str:
+    """Una ruta de la misma operación que no puede existir (para comparar con la respuesta real)."""
+    import uuid
+    marker = f"kotaro-control-{uuid.uuid4().hex[:12]}"
+    if path_params(op_path):
+        return fill(op_path, {p: marker for p in path_params(op_path)})
+    return op_path.rstrip("/") + "/" + marker
+
+
+def generic_answer(ctx, method: str, op_path: str, identity, response) -> bool:
+    """True si la API responde EXACTAMENTE lo mismo (2xx y el mismo cuerpo) a un recurso inexistente.
+
+    Una SPA, un comodín o un proxy delante que contestan 200 con la misma página a cualquier ruta
+    harían que un "200 sin credenciales" o un "200 a un recurso ajeno" parezcan fallas críticas.
+    Si la respuesta es la misma que la de algo que no existe, no prueba nada.
+    """
+    from ...security.safe_http import BlockedDestination, FetchError
+    if not ok(response):
+        return False
+    cache = ctx.__dict__.setdefault("_generic_answers", {})
+    key = (method, op_path, getattr(identity, "id", None))
+    if key not in cache:
+        headers = {"Accept": "application/json"}
+        body = b"{}" if method in ("POST", "PUT", "PATCH") else None
+        if body:
+            headers["Content-Type"] = "application/json"
+        try:
+            control = (ctx.raw_request(method, control_path(op_path), headers=headers, body=body)
+                       if identity is None or identity.anonymous
+                       else ctx.request(method, control_path(op_path), identity, headers=headers, body=body))
+        except (FetchError, BlockedDestination):
+            control = None
+        cache[key] = control if control is not None and ok(control) else None
+    control = cache[key]
+    # Dos cuerpos vacíos (204) no dicen nada: no se descarta un hallazgo por eso.
+    return control is not None and bool(response.body) and control.body == response.body

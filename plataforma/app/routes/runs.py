@@ -14,6 +14,7 @@ por proyecto: lo garantiza la BD (índice único parcial).
 from __future__ import annotations
 
 import json
+import threading
 import time
 
 from flask import Blueprint, Response, current_app, g, jsonify, stream_with_context
@@ -32,6 +33,8 @@ from ..validation import parse_json
 bp = Blueprint("runs", __name__)
 SSE_MAX_SECONDS = 300      # el cliente reconecta; así una conexión no ocupa un hilo para siempre
 SSE_POLL_SECONDS = 1.0
+SSE_MAX_STREAMS = 4            # de los 8 hilos de Gunicorn: siempre quedan hilos para el resto de la API
+SSE_MAX_STREAMS_PER_USER = 2
 
 
 def _project_or_404(project_id) -> Project:
@@ -174,25 +177,64 @@ def repeat_run(project_id, number):
 def run_events(project_id, number):
     project = _project_or_404(project_id)
     run_id = _run_or_404(project, number).id
-    session = get_session()
+    user_id = g.current_user.id
+    _acquire_stream(user_id)
+    # La sesión de la petición se suelta YA: el stream dura minutos y no debe retener una conexión
+    # del pool (con unos pocos streams abiertos, el resto de la API se quedaba sin conexiones).
+    get_session().close()
+    maker = current_app.extensions["kotaro.sessionmaker"]
 
     def stream():
-        deadline = time.monotonic() + SSE_MAX_SECONDS
-        last = None
-        while time.monotonic() < deadline:
-            session.expire_all()
-            run = session.get(Run, run_id)
-            snapshot = _out(run)
-            session.rollback()  # no dejar una transacción abierta entre lecturas
-            if snapshot != last:
-                yield f"event: progress\ndata: {json.dumps(snapshot)}\n\n"
-                last = snapshot
-            if run.status in ("completed", "cancelled", "failed"):
-                yield f"event: end\ndata: {json.dumps(snapshot)}\n\n"
-                return
-            yield ": latido\n\n"
-            time.sleep(SSE_POLL_SECONDS)
-        yield "event: reconnect\ndata: {}\n\n"
+        try:
+            deadline = time.monotonic() + SSE_MAX_SECONDS
+            last = None
+            while time.monotonic() < deadline:
+                with maker() as session:          # una sesión corta por consulta (fija la RLS al empezar)
+                    run = session.get(Run, run_id)
+                    snapshot = _out(run)
+                    session.rollback()
+                if snapshot != last:
+                    yield f"event: progress\ndata: {json.dumps(snapshot)}\n\n"
+                    last = snapshot
+                if snapshot["status"] in ("completed", "cancelled", "failed"):
+                    yield f"event: end\ndata: {json.dumps(snapshot)}\n\n"
+                    return
+                yield ": latido\n\n"
+                time.sleep(SSE_POLL_SECONDS)
+            yield "event: reconnect\ndata: {}\n\n"
+        finally:
+            _release_stream(user_id)            # también si el cliente se va (GeneratorExit)
 
     return Response(stream_with_context(stream()), mimetype="text/event-stream",
                     headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+# Límite de streams simultáneos: cada uno ocupa un hilo de Gunicorn (8) durante minutos.
+_streams_lock = threading.Lock()
+_streams: dict = {"total": 0, "by_user": {}}
+
+
+def _limits() -> tuple[int, int]:
+    return (int(current_app.config.get("SSE_MAX_STREAMS", SSE_MAX_STREAMS)),
+            int(current_app.config.get("SSE_MAX_STREAMS_PER_USER", SSE_MAX_STREAMS_PER_USER)))
+
+
+def _acquire_stream(user_id) -> None:
+    total_max, user_max = _limits()
+    with _streams_lock:
+        mine = _streams["by_user"].get(user_id, 0)
+        if _streams["total"] >= total_max or mine >= user_max:
+            raise ApiError(429, "Demasiadas conexiones de progreso abiertas: usa GET /runs/{n} mientras tanto",
+                           code="too_many_streams", headers={"Retry-After": "5"})
+        _streams["total"] += 1
+        _streams["by_user"][user_id] = mine + 1
+
+
+def _release_stream(user_id) -> None:
+    with _streams_lock:
+        _streams["total"] = max(0, _streams["total"] - 1)
+        left = _streams["by_user"].get(user_id, 1) - 1
+        if left > 0:
+            _streams["by_user"][user_id] = left
+        else:
+            _streams["by_user"].pop(user_id, None)

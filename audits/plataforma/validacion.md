@@ -37,8 +37,8 @@ Fuera del alcance a propósito:
 
 | Ejecución | Estado | Segundos | Peticiones | Celdas pass/fail/skipped/error | Hallazgos |
 |---|---|---|---|---|---|
-| 1 | completed | 6 | 98 | 14/15/2/0 | 18 |
-| 2 | completed | 6 | 98 | 14/15/2/0 | 18 |
+| 1 | completed | 6 | 105 | 14/15/2/0 | 18 |
+| 2 | completed | 6 | 105 | 14/15/2/0 | 18 |
 
 Sin evaluar en la ejecución 1:
 
@@ -75,7 +75,7 @@ Detectado (primera ejecución):
 
 | Ejecución | Estado | Segundos | Peticiones | Celdas pass/fail/skipped/error | Hallazgos |
 |---|---|---|---|---|---|
-| 1 | completed | 6 | 104 | 30/0/1/0 | 0 |
+| 1 | completed | 7 | 104 | 30/0/1/0 | 0 |
 | 2 | completed | 6 | 104 | 30/0/1/0 | 0 |
 
 Sin evaluar en la ejecución 1:

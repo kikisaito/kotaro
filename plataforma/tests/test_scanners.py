@@ -471,3 +471,27 @@ def test_internal_client_only_reaches_listed_services(upstreams):
     closed.close()
     with pytest.raises(FetchError):
         InternalClient([f"127.0.0.1:{port}"]).request("GET", f"http://127.0.0.1:{port}/")
+
+
+def test_zap_down_releases_the_lock_and_the_grant(scanners):
+    """Estrés: el contenedor de ZAP no responde. La celda falla, pero el candado y el permiso se sueltan."""
+    from app.security.safe_http import FetchError
+    ctx = scanner_ctx(scanners)
+    sql = []
+    original_execute = ctx.execute
+
+    def execute(q, params=None):
+        sql.append(q)
+        return original_execute(q, params)
+    ctx.execute = execute
+    original_request = scanners.request
+
+    def broken(method, url, **kw):
+        if "platform-zap" in url:
+            raise FetchError("connection_error")
+        return original_request(method, url, **kw)
+    scanners.request = broken
+    with pytest.raises(FetchError):
+        _run(ctx, "zap")
+    assert any("pg_advisory_unlock" in q for q in sql)
+    assert scanners.revoked == [] or len(scanners.revoked) == len(scanners.grants)

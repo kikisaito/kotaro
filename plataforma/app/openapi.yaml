@@ -1578,7 +1578,7 @@ paths:
       operationId: streamRunEvents
       tags:
       - ejecuciones
-      summary: 'Progreso en vivo (SSE: progress, end, reconnect)'
+      summary: 'Progreso en vivo (SSE: progress, end, reconnect). Máximo 2 por usuario y 4 en total: 429 too_many_streams'
       parameters:
       - name: project_id
         in: path
@@ -1598,6 +1598,12 @@ paths:
             text/event-stream:
               schema:
                 type: string
+        '429':
+          description: Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '401':
           description: Sin sesión válida
           content:

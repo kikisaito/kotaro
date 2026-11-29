@@ -59,6 +59,7 @@ CONNECT_TIMEOUT = 5.0
 MAX_GRANT_SECONDS = 35 * 60
 BLOCKED_KEPT = 50
 QUEUE_SECONDS = 15.0
+HEADER_SECONDS = 10.0      # tiempo TOTAL para recibir las cabeceras (no por byte): corta el slowloris
 
 
 @dataclass
@@ -229,7 +230,12 @@ def release(grant: Grant) -> None:
 
 def _read_head(sock: socket.socket) -> tuple[bytes, bytes]:
     data = b""
+    deadline = time.monotonic() + HEADER_SECONDS
     while b"\r\n\r\n" not in data:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise Denied(408, "header_timeout")
+        sock.settimeout(min(IDLE_TIMEOUT, remaining))
         chunk = sock.recv(4096)
         if not chunk:
             break
@@ -257,7 +263,7 @@ def _parse_head(head: bytes) -> tuple[str, str, str, list[tuple[str, str]]]:
 
 def _reply(sock: socket.socket, status: int, reason: str, extra: str = "") -> None:
     body = json.dumps({"code": reason}).encode()
-    phrase = {400: "Bad Request", 403: "Forbidden", 407: "Proxy Authentication Required", 429: "Too Many Requests",
+    phrase = {400: "Bad Request", 403: "Forbidden", 408: "Request Timeout", 407: "Proxy Authentication Required", 429: "Too Many Requests",
               431: "Request Header Fields Too Large", 502: "Bad Gateway"}.get(status, "Error")
     head = (f"HTTP/1.1 {status} {phrase}\r\nContent-Type: application/json\r\nContent-Length: {len(body)}\r\n"
             f"Connection: close\r\nX-Kotaro-Proxy: {reason}\r\n{extra}\r\n")

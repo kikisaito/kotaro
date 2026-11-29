@@ -127,14 +127,14 @@
     "vampi": {
       "key": "vampi",
       "name": "VAmPI (vulnerable)",
-      "project_id": "31691a66-ac9f-46ef-b655-f033bce58d59",
+      "project_id": "3d43bb4c-b2ed-4a22-bbe2-d3f58df059f8",
       "runs": [
         {
           "number": 1,
           "status": "completed",
           "end_reason": "normal",
           "seconds": 6,
-          "requests": 98,
+          "requests": 105,
           "coverage": {
             "error": 0,
             "fail": 15,
@@ -261,7 +261,7 @@
           "status": "completed",
           "end_reason": "normal",
           "seconds": 6,
-          "requests": 98,
+          "requests": 105,
           "coverage": {
             "error": 0,
             "fail": 15,
@@ -388,13 +388,13 @@
     "hardened": {
       "key": "hardened",
       "name": "API endurecida",
-      "project_id": "f1a14171-3e29-4479-9f76-6964f7240e44",
+      "project_id": "045c253a-490d-4f36-ac89-731537d3b189",
       "runs": [
         {
           "number": 1,
           "status": "completed",
           "end_reason": "normal",
-          "seconds": 6,
+          "seconds": 7,
           "requests": 104,
           "coverage": {
             "error": 0,

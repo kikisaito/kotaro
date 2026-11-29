@@ -406,6 +406,31 @@ class TestExecution:
         assert r.mimetype == "text/event-stream" and "event: progress" in body and "event: end" in body
 
 
+
+class TestStreamLimits:
+    """Cada SSE ocupa un hilo durante minutos: hay un tope por usuario y en total (estrés de la fase 12)."""
+
+    def test_limit_per_user_and_release(self, project, worker_conn, settings):
+        from app.routes import runs as runs_route
+        api, token, pid = project
+        _run(api, token, pid)
+        _execute(worker_conn, settings, MODULES)
+        me = api.get("/me", token=token).get_json()["id"]
+        import uuid as _uuid
+        with runs_route._streams_lock:
+            runs_route._streams["by_user"][_uuid.UUID(me)] = runs_route.SSE_MAX_STREAMS_PER_USER
+            runs_route._streams["total"] += runs_route.SSE_MAX_STREAMS_PER_USER
+        try:
+            r = api.get(f"/projects/{pid}/runs/1/events", token=token)
+            assert r.status_code == 429 and r.get_json()["code"] == "too_many_streams" and r.headers["Retry-After"]
+        finally:
+            with runs_route._streams_lock:
+                runs_route._streams["by_user"].pop(_uuid.UUID(me), None)
+                runs_route._streams["total"] -= runs_route.SSE_MAX_STREAMS_PER_USER
+        before = runs_route._streams["total"]
+        body = api.get(f"/projects/{pid}/runs/1/events", token=token).get_data(as_text=True)
+        assert "event: end" in body and runs_route._streams["total"] == before     # el cupo se devuelve
+
 # --- Worker ------------------------------------------------------------------------------------
 
 class TestWorker:

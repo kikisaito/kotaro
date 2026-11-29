@@ -16,7 +16,7 @@ cada una (RF-56).
 from __future__ import annotations
 
 from ..runner import Cell, CellResult, Module, RunContext
-from ._util import active, detection, evidence, fill, ok, path_params, resource_values
+from ._util import active, detection, evidence, fill, generic_answer, ok, path_params, resource_values
 
 
 class ObjectAccessModule(Module):
@@ -56,6 +56,9 @@ class ObjectAccessModule(Module):
             return CellResult("skipped", "el dueño accede a su recurso", f"el dueño recibe {baseline.status}")
         attempt = ctx.request("GET", path, cell.identity, headers={"Accept": "application/json"})
         allowed_admin = op.policy == "owner_or_admin" and cell.identity.role == "admin"
+        if ok(attempt) and not allowed_admin and generic_answer(ctx, "GET", op.path, cell.identity, attempt):
+            return CellResult("skipped", "403 o 404 para un recurso ajeno",
+                              "la API responde lo mismo a un recurso que no existe: el 2xx no prueba nada")
         if ok(attempt) and not allowed_admin:
             note = f"{cell.identity.name} lee un recurso de {owner.name} ({cell.data['param']}={cell.data['value']})"
             return CellResult("fail", "403 o 404 para un recurso ajeno", f"recurso ajeno: {attempt.status}",

@@ -134,7 +134,7 @@ def open_session(auth_type: str, credential: dict, field_name: str | None, clien
         raise AuthError("login_rejected", response.status)
     try:
         payload = json.loads(response.body or b"null")
-    except ValueError:
+    except (ValueError, RecursionError):
         payload = None
     token = _find_token(payload, credential.get("token_field"))
     if token:

@@ -257,3 +257,18 @@ def test_run_lists_resources_it_could_not_delete(project, worker_conn, settings)
     assert run["created_resources"]["failed"] == 1
     [item] = run["created_resources"]["failed_items"]
     assert item["location"] == "/items/7" and item["operation"] == "POST /items" and item["last_error"] == "HTTP 500"
+
+
+def test_a_thousand_detections_in_one_cell(project, worker_conn, settings):
+    """Estrés: un escaneo con 1 000 alertas distintas en una celda, y la siguiente ejecución las resuelve todas."""
+    import time as _time
+    Toggle.rules = tuple(f"zap:{i}" for i in range(1000))
+    started = _time.monotonic()
+    _cycle(project, worker_conn, settings, "detect")
+    recorded = _time.monotonic() - started
+    assert _findings(project, limit=1)["total"] == 1000
+    started = _time.monotonic()
+    _cycle(project, worker_conn, settings, "pass")
+    resolved = _time.monotonic() - started
+    assert _findings(project, status="resolved", limit=1)["total"] == 1000
+    assert recorded < 30 and resolved < 10, (recorded, resolved)

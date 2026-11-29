@@ -112,11 +112,15 @@ def load_document(raw: bytes) -> tuple[dict, str]:
             doc, fmt = json.loads(text), "json"
         except json.JSONDecodeError as exc:
             raise ContractError("invalid_json", f"JSON inválido en la línea {exc.lineno}, columna {exc.colno}") from None
+        except RecursionError:
+            raise ContractError("too_deep", "El documento está anidado demasiado") from None
     else:
         try:
             doc, fmt = yaml.load(text, Loader=_NoAliasLoader), "yaml"  # nosec B506 - SafeLoader sin alias
         except ContractError:
             raise
+        except RecursionError:
+            raise ContractError("too_deep", "El documento está anidado demasiado") from None
         except yaml.YAMLError as exc:
             mark = getattr(exc, "problem_mark", None)
             where = f" en la línea {mark.line + 1}" if mark is not None else ""

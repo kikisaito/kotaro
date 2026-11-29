@@ -455,6 +455,11 @@ class Runner:
                         result = CellResult("skipped", observed="credencial vencida")
                     except (FetchError, BlockedDestination) as exc:
                         result = CellResult("error", observed=exc.reason)
+                    except RunStop:
+                        raise
+                    except Exception as exc:  # noqa: BLE001 - una respuesta hostil no tumba la ejecución entera
+                        log.exception("cell_failed", extra={"run_id": str(run_id), "module": module.name})
+                        result = CellResult("error", observed=f"error interno del módulo ({type(exc).__name__})")
                     ctx.record(cell, result)
         except RunStop as stop:
             status, reason = stop.status, stop.reason

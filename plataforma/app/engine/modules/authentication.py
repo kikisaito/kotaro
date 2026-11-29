@@ -19,7 +19,7 @@ import warnings
 import jwt
 
 from ..runner import Cell, CellResult, Module, RunContext
-from ._util import detection, evidence, fill, ok, path_params, resource_values
+from ._util import detection, evidence, fill, generic_answer, ok, path_params, resource_values
 
 # Secretos de firma que aparecen una y otra vez en tutoriales, plantillas y APIs de ejemplo.
 WEAK_SECRETS = ("secret", "random", "changeme", "password", "123456", "jwt_secret", "secretkey", "secret-key",
@@ -75,6 +75,9 @@ class AuthenticationModule(Module):
         path = fill(op.path, cell.data["values"])
         detections = []
         response = ctx.raw_request("GET", path, headers={"Accept": "application/json"})
+        if generic_answer(ctx, "GET", op.path, None, response):
+            return CellResult("skipped", "401 o 403 sin credenciales válidas",
+                              "la API responde lo mismo a una ruta que no existe: el 2xx no prueba nada")
         if ok(response):
             detections.append(detection("authentication.no_auth_required", "high",
                                         f"GET {op.path} responde sin credenciales",
@@ -87,7 +90,7 @@ class AuthenticationModule(Module):
             for label, value in probes:
                 headers = {"Accept": "application/json", "Authorization": value}
                 r = ctx.raw_request("GET", path, headers=headers)
-                if ok(r):
+                if ok(r) and not generic_answer(ctx, "GET", op.path, None, r):
                     detections.append(detection("authentication.invalid_token_accepted", "critical",
                                                 f"GET {op.path} acepta un token {label}",
                                                 evidence("GET", path, r, request_headers=headers)))

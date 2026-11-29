@@ -54,6 +54,8 @@ es.addEventListener("end", e => { render(JSON.parse(e.data)); es.close() })
 es.addEventListener("reconnect", () => { es.close(); reopen() })        // cada conexión dura como mucho 5 min
 ```
 
+Como mucho **2 streams por usuario** (y 4 en total): uno más responde `429 too_many_streams` con `Retry-After`; en ese caso usa `getRun` cada 2–3 s. Cierra el stream al salir de la pantalla.
+
 `EventSource` no permite la cabecera `Authorization`: el BFF debe abrir el stream con el token y retransmitirlo.
 Si el stream se corta, `getRun` devuelve el mismo estado: vale como respaldo (cada 2–3 s).
 

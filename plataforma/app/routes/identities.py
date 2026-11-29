@@ -443,7 +443,7 @@ def discover_resources(project_id):
                 continue
             try:
                 payload = json.loads(response.body or b"null")
-            except ValueError:
+            except (ValueError, RecursionError):
                 continue
             for name, rtype in fields:
                 for value in _values(payload, name):

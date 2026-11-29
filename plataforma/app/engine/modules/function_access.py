@@ -13,7 +13,7 @@ identidad**: nunca se apunta a datos de otra.
 from __future__ import annotations
 
 from ..runner import Cell, CellResult, Module, RunContext
-from ._util import detection, evidence, fill, ok, path_params, values_for
+from ._util import detection, evidence, fill, generic_answer, ok, path_params, values_for
 
 
 class FunctionAccessModule(Module):
@@ -42,6 +42,10 @@ class FunctionAccessModule(Module):
         body = b"{}" if op.method in ("POST", "PUT", "PATCH") else None
         headers = {"Accept": "application/json", **({"Content-Type": "application/json"} if body else {})}
         response = ctx.request(op.method, path, cell.identity, headers=headers, body=body)
+        if generic_answer(ctx, op.method, op.path, cell.identity, response):
+            # El control va a una ruta inventada (…/kotaro-control-<azar>): no existe ningún recurso que tocar.
+            return CellResult("skipped", "403 para quien no es admin",
+                              "la API responde lo mismo a una ruta que no existe: el 2xx no prueba nada")
         if ok(response):
             who = "la identidad anónima" if cell.identity.anonymous else f"{cell.identity.name} (rol {cell.identity.role})"
             return CellResult("fail", "403 para quien no es admin", f"{op.method}: {response.status}",
