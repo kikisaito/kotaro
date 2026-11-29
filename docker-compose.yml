@@ -435,12 +435,15 @@ services:
       TRUST_PROXY: "1"
       # Sin :? para no romper los demás servicios con un .env viejo; el frontend no arranca sin ella.
       SESSION_SECRET: ${PLATFORM_WEB_SESSION_SECRET:-}
+      # Copia del log del BFF al SIEM (Vector), por syslog UDP.
+      KOTARO_SIEM_SYSLOG: vector:5141
     mem_limit: 512m
     pids_limit: 256
     depends_on:
       platform-api:
         condition: service_healthy
-    networks: [platformweb, platformapi]
+    # siem: solo para mandar su log a Vector (UDP); la red es interna.
+    networks: [platformweb, platformapi, siem]
 
   platform-gateway:
     image: nginxinc/nginx-unprivileged:1.28-alpine

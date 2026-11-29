@@ -95,3 +95,35 @@ groups:
         labels: {severity: alta, playbook: PB-5}
         annotations:
           summary: "{{ $value }} respuestas 5xx en 5 min: revisar /health/ready y los logs de la API."
+
+  # Frontend (kotaro-frontend, fase 13): el log del BFF, una línea por petición.
+  - name: kotaro-web
+    interval: 15s
+    rules:
+      - alert: CsrfRechazadoEnElFrontend
+        expr: |
+          sum by (ip) (count_over_time({source="web"} | json | code = "csrf_failed" [5m])) >= 10
+        labels: {severity: alta, playbook: PB-2}
+        annotations:
+          summary: "{{ $value }} peticiones rechazadas por CSRF desde {{ $labels.ip }} en 5 min: alguien intenta actuar en nombre de los usuarios desde otro sitio."
+
+      - alert: SondeoDelBFF
+        expr: |
+          sum by (ip) (count_over_time({source="web"} | json | op = "unknown" [5m])) >= 20
+        labels: {severity: media, playbook: PB-2}
+        annotations:
+          summary: "{{ $value }} rutas fuera del contrato pedidas al BFF desde {{ $labels.ip }} en 5 min (sondeo de la lista blanca)."
+
+      - alert: SesionCortadaEnElFrontend
+        expr: |
+          sum by (user) (count_over_time({source="web"} | json | op = "refreshTokens" | status != 200 [5m])) > 0
+        labels: {severity: critica, playbook: PB-1}
+        annotations:
+          summary: "La API rechazó el refresco de la sesión del usuario {{ $labels.user }}: posible reuso de su refresh token (robo de sesión)."
+
+      - alert: ErroresDelFrontend
+        expr: |
+          sum(count_over_time({source="web"} | json | status >= 500 [5m])) >= 10
+        labels: {severity: alta, playbook: PB-5}
+        annotations:
+          summary: "{{ $value }} respuestas 5xx del BFF en 5 min: revisar platform-web y la API."

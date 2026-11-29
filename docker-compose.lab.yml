@@ -17,6 +17,9 @@ services:
       KOTARO_ENV: development
       KOTARO_LAB_MODE: "1"
       KOTARO_LAB_TARGETS: vampi-vulnerable:5000,nginx:8443,vampi-gateway:8443
+      # Access token de 2 min en el laboratorio: así los recorridos e2e del frontend
+      # ejercitan de verdad el refresco serializado del BFF (en producción, 15 min).
+      JWT_ACCESS_MINUTES: "2"
     # platformapi: el BFF del frontend (perfil web) llega a la API por aquí.
     networks: [platformnet, platformegress, platformapi, frontend, vampilab]
 

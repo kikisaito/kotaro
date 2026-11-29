@@ -23,6 +23,13 @@ sources:
     mode: udp
     address: 0.0.0.0:5140
 
+  # Frontend (repo kotaro-frontend): el BFF manda una línea JSON por petición, por
+  # syslog UDP (KOTARO_SIEM_SYSLOG=vector:5141). Sin cuerpos ni secretos.
+  web:
+    type: syslog
+    mode: udp
+    address: 0.0.0.0:5141
+
   bitacora:
     type: http_server
     address: 0.0.0.0:8080
@@ -58,6 +65,18 @@ transforms:
       }
       .source = "nginx"
       .gateway = gateway
+
+  web_json:
+    type: remap
+    inputs: [web]
+    source: |
+      parsed, err = parse_json(.message)
+      if err == null && is_object(parsed) {
+        . = parsed
+      } else {
+        . = {"message": .message, "parse_error": true}
+      }
+      .source = "web"
 
   bitacora_ts:
     type: remap
@@ -97,6 +116,16 @@ sinks:
       codec: json
     labels:
       source: nginx
+    out_of_order_action: accept
+
+  loki_web:
+    type: loki
+    inputs: [web_json]
+    endpoint: http://loki:3100
+    encoding:
+      codec: json
+    labels:
+      source: web
     out_of_order_action: accept
 
   loki_bitacora:
