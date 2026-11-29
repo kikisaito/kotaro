@@ -20,6 +20,18 @@ class EngineSettings:
     lab_mode: bool = False
     lab_targets: tuple[str, ...] = ()
     worker_name: str = "worker"
+    # Escáneres (fase 8). Sin token, el módulo correspondiente informa que no está configurado.
+    proxy_control: str = "platform-proxy:3129"
+    proxy_control_token: str = ""
+    egress_proxy: str = "platform-proxy:3128"
+    zap_api: str = "platform-zap:8080"
+    zap_api_key: str = ""
+    nuclei_runner: str = "platform-nuclei:8000"
+    nuclei_token: str = ""
+
+    @property
+    def internal_services(self) -> tuple[str, ...]:
+        return (self.proxy_control, self.zap_api, self.nuclei_runner)
 
     @classmethod
     def from_env(cls) -> "EngineSettings":
@@ -41,4 +53,11 @@ class EngineSettings:
             data_key=_key32("DATA_ENCRYPTION_KEY"), audit_hmac_key=_key32("AUDIT_HMAC_KEY"),
             lab_mode=lab_mode, lab_targets=targets,
             worker_name=os.environ.get("HOSTNAME", "worker")[:100],
+            proxy_control=os.environ.get("PROXY_CONTROL", "platform-proxy:3129"),
+            proxy_control_token=os.environ.get("PROXY_CONTROL_TOKEN", ""),
+            egress_proxy=os.environ.get("EGRESS_PROXY", "platform-proxy:3128"),
+            zap_api=os.environ.get("ZAP_API", "platform-zap:8080"),
+            zap_api_key=os.environ.get("ZAP_API_KEY", ""),
+            nuclei_runner=os.environ.get("NUCLEI_RUNNER", "platform-nuclei:8000"),
+            nuclei_token=os.environ.get("NUCLEI_RUNNER_TOKEN", ""),
         )

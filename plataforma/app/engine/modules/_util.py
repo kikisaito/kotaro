@@ -96,3 +96,26 @@ def values_for(ctx, op, identity_id) -> dict[str, str] | None:
 
 def active(identities: Iterable) -> list:
     return [i for i in identities if not i.anonymous and not i.expired]
+
+
+def match_operation(ctx, method: str, url_or_path: str):
+    """La operación del contrato que corresponde a una URL que encontró un escáner (o None)."""
+    from urllib.parse import urlsplit
+    path = urlsplit(url_or_path).path or "/"
+    base = urlsplit(ctx.project["base_url"]).path.rstrip("/")
+    if base and path.startswith(base):
+        path = path[len(base):] or "/"
+    best = None
+    for op in ctx.operations:
+        if op.method != method.upper():
+            continue
+        pattern = "^" + _PARAM.sub("[^/]+", re.escape(op.path).replace(r"\{", "{").replace(r"\}", "}")) + "/?$"
+        if re.match(pattern, path):
+            # Lo más específico gana: /books/v1/new antes que /books/v1/{title}.
+            if best is None or len(path_params(op.path)) < len(path_params(best.path)):
+                best = op
+    return best
+
+
+SEVERITY_MAP = {"critical": "critical", "high": "high", "medium": "medium", "low": "low",
+                "informational": "info", "info": "info", "unknown": "info"}

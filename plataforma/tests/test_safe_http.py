@@ -212,8 +212,9 @@ def test_no_other_module_opens_network_connections():
     app_dir = Path(__file__).resolve().parent.parent / "app"
     forbidden = re.compile(r"^\s*(import|from)\s+(socket|http\.client|urllib\.request|httpx|requests|aiohttp)\b", re.M)
     offenders = [str(p.relative_to(app_dir)) for p in app_dir.rglob("*.py")
-                 if p.name != "safe_http.py" and forbidden.search(p.read_text(encoding="utf-8"))]
-    assert offenders == [], f"Solo security/safe_http.py puede abrir conexiones: {offenders}"
+                 if p.name not in ("safe_http.py", "egress_proxy.py") and forbidden.search(p.read_text(encoding="utf-8"))]
+    # egress_proxy.py es el proxy de los escáneres (fase 8): aplica las mismas reglas con las funciones de safe_http.
+    assert offenders == [], f"Solo security/safe_http.py y security/egress_proxy.py pueden abrir conexiones: {offenders}"
 
 
 def test_socket_module_is_the_real_one():

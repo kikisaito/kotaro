@@ -255,3 +255,38 @@ class SafeClient:
             raise FetchError("connection_error") from None
         finally:
             conn.close()
+
+
+class InternalClient:
+    """Cliente para los servicios internos del motor (fase 8): el control del proxy de salida, la API
+    de ZAP y el runner de Nuclei, en la red scannernet.
+
+    Solo http:// y solo las autoridades exactas de `allowed` (nombres de servicio de Docker, fijados en
+    la configuración del worker, nunca por el usuario). No aplica la guardia de IPs privadas porque esos
+    servicios viven en la red privada a propósito; no sigue redirecciones.
+    """
+
+    def __init__(self, allowed: Iterable[str], *, timeout: float = 30.0):
+        self._allowed = frozenset(allowed)
+        self._timeout = timeout
+
+    def request(self, method: str, url: str, *, headers: dict[str, str] | None = None, body: bytes | None = None,
+                max_bytes: int = 16 * 1024 * 1024, timeout: float | None = None) -> Response:
+        parts = urlsplit(url)
+        authority = f"{parts.hostname}:{parts.port}" if parts.hostname and parts.port else None
+        if parts.scheme != "http" or authority not in self._allowed or parts.username or parts.password:
+            raise BlockedDestination("internal_service_not_allowed", authority)
+        path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+        conn = http.client.HTTPConnection(parts.hostname, parts.port, timeout=timeout or self._timeout)
+        try:
+            conn.request(method, path, body=body, headers={"User-Agent": USER_AGENT, **(headers or {})})
+            raw = conn.getresponse()
+            data = raw.read(max_bytes + 1)
+            return Response(raw.status, {k.lower(): v for k, v in raw.getheaders()}, data[:max_bytes], url,
+                            len(data) > max_bytes)
+        except socket.timeout:
+            raise FetchError("timeout") from None
+        except (OSError, http.client.HTTPException):
+            raise FetchError("connection_error") from None
+        finally:
+            conn.close()

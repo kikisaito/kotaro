@@ -34,7 +34,7 @@ from psycopg.rows import dict_row
 
 from .. import verification as verif
 from ..security.events import host_hmac
-from ..security.safe_http import BlockedDestination, FetchError, Response, SafeClient
+from ..security.safe_http import BlockedDestination, FetchError, InternalClient, Response, SafeClient
 from .auth import AuthError, LoginOperation, Session, open_session, unseal
 from .settings import EngineSettings
 
@@ -159,6 +159,7 @@ class RunContext:
         self.resources: list[dict] = []
         self.created: dict[uuid.UUID, Identity] = {}
         self.detections: list[dict] = []
+        self.internal = InternalClient(settings.internal_services)
 
     # Base de datos ---------------------------------------------------------------------------
     def execute(self, sql: str, params: dict | None = None):
@@ -266,6 +267,51 @@ class RunContext:
         return self.client.request(method, self.url(path), headers=session.apply(headers), body=body,
                                    max_bytes=max_bytes, follow_redirects=follow_redirects)
 
+    # Escáneres externos (fase 8) ---------------------------------------------------------------
+    def wait(self, seconds: float) -> None:
+        """Espera de un escáner, con cancelación, duración y latido (lo mismo que antes de cada petición)."""
+        self.checkpoint()
+        self._sleep(seconds)
+        self.checkpoint()
+
+    def remaining(self) -> tuple[int, int]:
+        """(segundos, peticiones) que le quedan a la ejecución: el presupuesto de un escáner."""
+        seconds = int(self.limits.max_seconds - (self._clock() - self._started))
+        return max(0, seconds), max(0, self.limits.max_requests - self.requests_sent)
+
+    def open_grant(self, scanner: str) -> dict:
+        """Permiso del proxy de salida para el host verificado, con lo que le queda a la ejecución."""
+        self.checkpoint()
+        seconds, requests = self.remaining()
+        if seconds < 10 or requests < 1:
+            raise RunStop("completed", "limit_reached")
+        body = json.dumps({"base_url": self.project["base_url"], "seconds": min(seconds + 60, 35 * 60),
+                           "rps": self.limits.rps, "max_connections": requests}).encode()
+        r = self.internal.request("POST", f"http://{self.settings.proxy_control}/grants", body=body,
+                                  headers={"Authorization": f"Bearer {self.settings.proxy_control_token}",
+                                           "Content-Type": "application/json"})
+        if r.status != 201:
+            raise FetchError(f"proxy_grant_{r.status}")
+        grant = json.loads(r.body)
+        log.info("scanner_grant_opened", extra={"run_id": str(self.run["id"]), "scanner": scanner, "grant": grant["id"]})
+        return grant
+
+    def close_grant(self, grant: dict, scanner: str) -> dict:
+        """Revoca el permiso, suma sus conexiones al total y pasa a la bitácora lo que el proxy bloqueó."""
+        try:
+            r = self.internal.request("DELETE", f"http://{self.settings.proxy_control}/grants/{grant['id']}",
+                                      headers={"Authorization": f"Bearer {self.settings.proxy_control_token}"})
+            summary = json.loads(r.body) if r.status == 200 else {}
+        except FetchError:
+            summary = {}
+        self.requests_sent += int(summary.get("connections", 0))
+        for blocked in summary.get("blocked", [])[:20]:
+            destination = str(blocked.get("destination") or "")
+            host = destination.split("://", 1)[-1].rsplit(":", 1)[0]
+            self.event("destination_blocked", reason=blocked.get("reason"), during="scanner", scanner=scanner,
+                       run=self.run["number"], destination_hmac=host_hmac(host, self.settings.audit_hmac_key).hex()[:32])
+        return summary
+
     # Resultados y recursos creados ------------------------------------------------------------
     def record(self, cell: Cell, result: CellResult) -> None:
         self.execute(
@@ -278,8 +324,9 @@ class RunContext:
              "v": result.verdict})
         self.cells_evaluated += 1
         for d in result.detections:
+            # Un escáner puede atribuir la detección a una operación concreta del contrato.
             self.detections.append({**d, "module": cell.module, "identity_id": cell.identity.id,
-                                    "operation_id": cell.operation.id if cell.operation else None})
+                                    "operation_id": d.get("operation_id") or (cell.operation.id if cell.operation else None)})
 
     def track_created(self, operation: OperationInfo, location: str, identity: Identity) -> uuid.UUID:
         """Anotar ANTES de crear (si el worker muere, queda constancia de qué borrar)."""

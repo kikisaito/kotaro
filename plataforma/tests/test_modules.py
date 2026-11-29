@@ -250,9 +250,9 @@ def secure():
 
 def test_all_modules_registered_and_risk_flags():
     assert set(MODULES) == {"authentication", "configuration", "object_access", "function_access",
-                            "properties", "resource_consumption", "sql_injection"}
+                            "properties", "resource_consumption", "sql_injection", "zap", "nuclei"}
     assert {n for n, m in MODULES.items() if m.risky} == {"function_access", "properties", "resource_consumption",
-                                                          "sql_injection"}
+                                                          "sql_injection", "zap", "nuclei"}
 
 
 def test_authentication_vulnerable(vulnerable):

@@ -19,7 +19,12 @@ services:
 
   platform-worker:
     environment: *lab
-    networks: [platformnet, platformegress, frontend, vampilab]
+    networks: [platformnet, platformegress, scannernet, frontend, vampilab]
+
+  # El proxy de los escáneres también necesita llegar a los destinos de laboratorio.
+  platform-proxy:
+    environment: *lab
+    networks: [scannernet, platformegress, frontend, vampilab]
 
 networks:
   vampilab:

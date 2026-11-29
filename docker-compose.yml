@@ -327,6 +327,10 @@ services:
       DATA_ENCRYPTION_KEY: ${PLATFORM_DATA_ENCRYPTION_KEY}
       AUDIT_HMAC_KEY: ${PLATFORM_AUDIT_HMAC_KEY}
       WORKER_STATE_DIR: /state
+      # Escáneres (fase 8): los tokens de los servicios internos de scannernet.
+      PROXY_CONTROL_TOKEN: ${PLATFORM_PROXY_CONTROL_TOKEN:-}
+      ZAP_API_KEY: ${PLATFORM_ZAP_API_KEY:-}
+      NUCLEI_RUNNER_TOKEN: ${PLATFORM_NUCLEI_RUNNER_TOKEN:-}
     tmpfs: ["/tmp", "/state:uid=10001,gid=10001,mode=0700"]
     mem_limit: 512m
     healthcheck:
@@ -339,7 +343,68 @@ services:
       platform-migrate:
         condition: service_completed_successfully
     # platformegress: el motor envía las pruebas a las APIs verificadas (por safe_http).
-    networks: [platformnet, platformegress]
+    # scannernet: habla con ZAP, el runner de Nuclei y el control del proxy de salida.
+    networks: [platformnet, platformegress, scannernet]
+
+  # --- Escáneres (fase 8; ADR-016) -------------------------------------------------------------
+  # ZAP y Nuclei viven en scannernet: sin salida (internal) y con un DNS que no
+  # responde (dns: 127.0.0.1), así que solo resuelven los nombres de Docker. Su
+  # única salida es platform-proxy, que solo deja pasar al host verificado de la
+  # ejecución en curso, con un permiso por ejecución que el worker abre y revoca.
+  platform-proxy:
+    image: kotaro-platform:dev
+    <<: *hardening
+    restart: unless-stopped
+    command: ["python", "-m", "app.security.egress_proxy"]
+    environment:
+      KOTARO_ENV: ${KOTARO_ENV:-development}
+      KOTARO_LAB_MODE: ${KOTARO_LAB_MODE:-0}
+      PROXY_CONTROL_TOKEN: ${PLATFORM_PROXY_CONTROL_TOKEN:?falta PLATFORM_PROXY_CONTROL_TOKEN en .env}
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:3129/health', timeout=2).status == 200 else 1)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    depends_on:
+      platform-migrate:
+        condition: service_completed_successfully
+    networks: [scannernet, platformegress]
+
+  platform-zap:
+    image: zaproxy/zap-stable@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af  # 2.17.0
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    # La clave de la API por entorno (no en la línea de comandos que se ve con ps).
+    environment:
+      ZAP_API_KEY: ${PLATFORM_ZAP_API_KEY:?falta PLATFORM_ZAP_API_KEY en .env}
+    command: ["sh", "-c", "exec zap.sh -daemon -silent -host 0.0.0.0 -port 8080 -config api.key=$$ZAP_API_KEY -config api.addrs.addr.name=.* -config api.addrs.addr.regex=true -config start.checkForUpdates=false"]
+    tmpfs: ["/tmp", "/home/zap/.ZAP:uid=1000,gid=1000"]
+    dns: [127.0.0.1]
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs \"http://127.0.0.1:8080/JSON/core/view/version/?apikey=$$ZAP_API_KEY\" >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    networks: [scannernet]
+
+  platform-nuclei:
+    build: ./plataforma/nuclei
+    image: kotaro-nuclei:dev
+    <<: *hardening
+    restart: unless-stopped
+    environment:
+      NUCLEI_RUNNER_TOKEN: ${PLATFORM_NUCLEI_RUNNER_TOKEN:?falta PLATFORM_NUCLEI_RUNNER_TOKEN en .env}
+      EGRESS_PROXY: platform-proxy:3128
+    tmpfs: ["/tmp", "/home/nuclei:uid=10002,gid=10002"]
+    volumes:
+      - nuclei-templates:/templates:ro   # plantillas fijas (ver plataforma/nuclei/Dockerfile)
+    dns: [127.0.0.1]
+    mem_limit: 1g
+    networks: [scannernet]
 
   platform-gateway:
     image: nginxinc/nginx-unprivileged:1.28-alpine
@@ -593,10 +658,15 @@ networks:
   platformegress: {} # salida de la API de la plataforma hacia las APIs verificadas
   platformtestnet:
     internal: true
+  scannernet:
+    internal: true   # ZAP y Nuclei: su única salida es platform-proxy (fase 8)
 
 volumes:
   pgdata:
   platform-pgdata:  # BD de la plataforma (ADR-015)
+  nuclei-templates: # plantillas de Nuclei, compartidas con audits/run.sh
+    name: kotaro-nuclei
+    external: true
   siem-state:       # cursor del shipper (último evento enviado)
   loki-data:
   alertmanager-data:
