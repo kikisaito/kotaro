@@ -43,11 +43,14 @@ def create_app(config: Config | None = None) -> Flask:
     app.extensions["kotaro.config"] = config
 
     # Nginx está delante y sobrescribe X-Forwarded-For con $remote_addr.
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
-    # Detrás del BFF en otra red (Vercel → Railway): la IP del usuario, firmada.
-    from .security.client_ip import BffClientIp
+    # Detrás del BFF en otra red (Vercel → Railway): la IP del usuario, firmada. Va
+    # DENTRO de ProxyFix: ProxyFix fija REMOTE_ADDR desde X-Forwarded-For y después la
+    # cabecera firmada, si es válida, la sustituye (al revés, ProxyFix la pisaría).
+    # TRUSTED_PROXY_HOPS: saltos de proxy delante de la API (1 con el gateway Nginx;
+    # 2 en Railway, cuyo borde añade su propia IP a X-Forwarded-For).
+    from .security.client_ip import BffClientIp, trusted_proxy_hops
 
-    app.wsgi_app = BffClientIp.from_env(app.wsgi_app)
+    app.wsgi_app = ProxyFix(BffClientIp.from_env(app.wsgi_app), x_for=trusted_proxy_hops(), x_proto=1)
 
     init_db(app, config)
     register_error_handlers(app)

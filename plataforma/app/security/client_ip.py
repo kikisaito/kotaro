@@ -42,6 +42,16 @@ class BffClientIp:
         return self.app(environ, start_response)
 
 
+def trusted_proxy_hops() -> int:
+    """Cuántos proxies hay delante de la API y añaden su IP a X-Forwarded-For (1 a 3)."""
+    raw = os.environ.get("TRUSTED_PROXY_HOPS", "1").strip() or "1"
+    if not raw.isdigit() or not 1 <= int(raw) <= 3:
+        from ..config import ConfigError
+
+        raise ConfigError("TRUSTED_PROXY_HOPS debe ser 1, 2 o 3")
+    return int(raw)
+
+
 def _valid_ip(value: str) -> bool:
     if not value or len(value) > 45:
         return False
