@@ -44,6 +44,10 @@ def create_app(config: Config | None = None) -> Flask:
 
     # Nginx está delante y sobrescribe X-Forwarded-For con $remote_addr.
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
+    # Detrás del BFF en otra red (Vercel → Railway): la IP del usuario, firmada.
+    from .security.client_ip import BffClientIp
+
+    app.wsgi_app = BffClientIp.from_env(app.wsgi_app)
 
     init_db(app, config)
     register_error_handlers(app)
